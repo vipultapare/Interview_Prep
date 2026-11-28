@@ -4482,3 +4482,745 @@ In a typical NestJS application, authentication is handled using Guards, request
 
 
 
+# NestJS Request Parameter Decorators
+
+## 1. Introduction
+
+In NestJS, parameter decorators are used to extract specific information from an incoming HTTP request.
+
+Instead of manually accessing the entire request object, NestJS provides decorators that allow us to extract specific data such as:
+
+- URL path parameters
+- Query parameters
+- Request body
+- HTTP headers
+- Client IP address
+- Entire request object
+
+The most commonly used request parameter decorators are:
+
+| Decorator | Purpose |
+|---|---|
+| `@Param()` | Extract route parameters |
+| `@Query()` | Extract query string parameters |
+| `@Body()` | Extract request body |
+| `@Headers()` | Extract HTTP headers |
+| `@Req()` | Access the entire request object |
+| `@Ip()` | Extract client IP address |
+
+---
+
+## 2. Understanding an HTTP Request
+
+Consider the following API request:
+
+```http
+GET http://localhost:3000/projects/101?status=active&limit=10
+```
+
+This request contains:
+
+- Route parameter: `101`
+- Query parameter: `status=active`
+- Query parameter: `limit=10`
+
+The URL can be understood as:
+
+```text
+/projects/101?status=active&limit=10
+         |
+         |-- Route Parameter: 101
+         |
+         |-- Query Parameter: status=active
+         |
+         |-- Query Parameter: limit=10
+```
+
+Each decorator allows us to extract a different part of the request.
+
+---
+
+# 3. @Param()
+
+## What is @Param()?
+
+`@Param()` is used to extract dynamic parameters from the URL path.
+
+These parameters are defined in the route using a colon (`:`).
+
+### Example URL
+
+```http
+GET /projects/101
+```
+
+Here, `101` represents the project ID.
+
+### Controller Example
+
+```typescript
+import { Controller, Get, Param } from '@nestjs/common';
+
+@Controller('projects')
+export class ProjectsController {
+
+  @Get(':id')
+  getProject(@Param('id') id: string) {
+    return `Project ID: ${id}`;
+  }
+}
+```
+
+### Understanding the Code
+
+```typescript
+@Get(':id')
+```
+
+Defines a dynamic route parameter named `id`.
+
+```typescript
+@Param('id') id: string
+```
+
+Extracts the value of `id` from the URL.
+
+### Request
+
+```http
+GET /projects/101
+```
+
+### Extracted Value
+
+```typescript
+id = "101"
+```
+
+### Other Examples
+
+```text
+/users/5
+/projects/101
+/orders/5001
+/products/25
+```
+
+### When to use @Param()
+
+Use `@Param()` when you want to identify a specific resource.
+
+Examples:
+
+- Get a user by ID
+- Get a project by ID
+- Get an order by ID
+- Get a product by ID
+
+---
+
+# 4. @Query()
+
+## What is @Query()?
+
+`@Query()` is used to extract query parameters from the URL.
+
+Query parameters are generally used for:
+
+- Filtering
+- Searching
+- Sorting
+- Pagination
+- Data customization
+
+### Example URL
+
+```http
+GET /projects?status=active&limit=10
+```
+
+Here:
+
+- `status=active`
+- `limit=10`
+
+These are query parameters.
+
+### Controller Example
+
+```typescript
+import { Controller, Get, Query } from '@nestjs/common';
+
+@Controller('projects')
+export class ProjectsController {
+
+  @Get()
+  getProjects(
+    @Query('status') status: string,
+    @Query('limit') limit: string,
+  ) {
+    return {
+      status,
+      limit,
+    };
+  }
+}
+```
+
+### Understanding the Code
+
+```typescript
+@Query('status') status: string
+```
+
+Extracts the `status` query parameter.
+
+```typescript
+@Query('limit') limit: string
+```
+
+Extracts the `limit` query parameter.
+
+### Request
+
+```http
+GET /projects?status=active&limit=10
+```
+
+### Response
+
+```json
+{
+  "status": "active",
+  "limit": "10"
+}
+```
+
+### Extracting All Query Parameters
+
+Instead of extracting individual query parameters, we can extract all of them.
+
+```typescript
+@Get()
+getProjects(@Query() query: any) {
+  return query;
+}
+```
+
+### Request
+
+```http
+GET /projects?status=active&limit=10&sort=name
+```
+
+### Response
+
+```json
+{
+  "status": "active",
+  "limit": "10",
+  "sort": "name"
+}
+```
+
+### When to use @Query()?
+
+Use `@Query()` when you want to customize the data returned by an API.
+
+Examples:
+
+- Pagination
+- Search
+- Filtering
+- Sorting
+
+---
+
+# 5. @Body()
+
+## What is @Body()?
+
+`@Body()` is used to extract data from the request body.
+
+It is commonly used with HTTP methods such as:
+
+- POST
+- PUT
+- PATCH
+
+When a client sends data to the server, that data is usually included in the request body.
+
+### Example Request
+
+```http
+POST /projects
+Content-Type: application/json
+```
+
+### Request Body
+
+```json
+{
+  "name": "Shree Cement",
+  "status": "active"
+}
+```
+
+### Controller Example
+
+```typescript
+import { Controller, Post, Body } from '@nestjs/common';
+
+@Controller('projects')
+export class ProjectsController {
+
+  @Post()
+  createProject(@Body() body: any) {
+    return body;
+  }
+}
+```
+
+### Understanding the Code
+
+```typescript
+@Body() body: any
+```
+
+Extracts the entire request body.
+
+### Extracting a Specific Property
+
+```typescript
+@Post()
+createProject(
+  @Body('name') name: string,
+) {
+  return name;
+}
+```
+
+This extracts only the `name` property.
+
+### Request Body
+
+```json
+{
+  "name": "Shree Cement",
+  "status": "active"
+}
+```
+
+### Extracted Value
+
+```typescript
+name = "Shree Cement"
+```
+
+### When to use @Body()?
+
+Use `@Body()` when the client sends data that the server needs to process.
+
+Examples:
+
+- Creating a user
+- Creating a project
+- Updating user information
+- Updating project details
+- Submitting forms
+
+In real applications, DTOs are generally used with `@Body()` for type safety and runtime validation.
+
+---
+
+# 6. @Headers()
+
+## What is @Headers()?
+
+`@Headers()` is used to extract HTTP headers from the incoming request.
+
+HTTP headers contain additional information about the request.
+
+Examples:
+
+- Authorization
+- Content-Type
+- Accept
+- User-Agent
+
+### Example Request
+
+```http
+GET /projects
+Authorization: Bearer abc123
+Content-Type: application/json
+```
+
+### Controller Example
+
+```typescript
+import { Controller, Get, Headers } from '@nestjs/common';
+
+@Controller('projects')
+export class ProjectsController {
+
+  @Get()
+  getProjects(
+    @Headers('authorization') authorization: string,
+  ) {
+    return authorization;
+  }
+}
+```
+
+### Understanding the Code
+
+```typescript
+@Headers('authorization') authorization: string
+```
+
+Extracts the `authorization` header from the request.
+
+### Extracted Value
+
+```text
+Bearer abc123
+```
+
+### When to use @Headers()?
+
+Use `@Headers()` when you need information from HTTP headers.
+
+Examples:
+
+- Extracting authorization information
+- Reading content type
+- Reading custom headers
+- Reading client-sent metadata
+
+---
+
+# 7. @Req()
+
+## What is @Req()?
+
+`@Req()` provides access to the entire HTTP request object.
+
+Instead of extracting only one specific property, it allows you to access the complete request.
+
+### Controller Example
+
+```typescript
+import { Controller, Get, Req } from '@nestjs/common';
+import { Request } from 'express';
+
+@Controller('projects')
+export class ProjectsController {
+
+  @Get()
+  getProjects(@Req() request: Request) {
+    return {
+      query: request.query,
+      params: request.params,
+      headers: request.headers,
+      body: request.body,
+    };
+  }
+}
+```
+
+### Understanding the Code
+
+```typescript
+@Req() request: Request
+```
+
+Provides access to the request object.
+
+From the request object, we can access:
+
+```typescript
+request.query
+request.params
+request.headers
+request.body
+request.method
+request.url
+```
+
+### When to use @Req()?
+
+Use `@Req()` when you need access to multiple request properties or when working with request-specific functionality that is not conveniently available through a dedicated decorator.
+
+However, NestJS generally recommends using dedicated decorators such as `@Param()`, `@Query()`, `@Body()` and `@Headers()` whenever possible.
+
+---
+
+# 8. @Ip()
+
+## What is @Ip()?
+
+`@Ip()` is used to extract the IP address of the client making the request.
+
+### Controller Example
+
+```typescript
+import { Controller, Get, Ip } from '@nestjs/common';
+
+@Controller('projects')
+export class ProjectsController {
+
+  @Get()
+  getProjects(@Ip() ip: string) {
+    return {
+      clientIp: ip,
+    };
+  }
+}
+```
+
+### Example Response
+
+```json
+{
+  "clientIp": "127.0.0.1"
+}
+```
+
+The actual IP returned depends on the server, deployment environment and proxy configuration.
+
+### When to use @Ip()?
+
+Examples:
+
+- Request logging
+- Audit logging
+- Monitoring
+- IP-related security controls
+
+Be careful when relying on IP addresses for security, especially when your application is behind proxies.
+
+---
+
+# 9. Difference Between Parameter Decorators
+
+| Decorator | Data Source | Example |
+|---|---|---|
+| `@Param()` | URL path | `/projects/101` |
+| `@Query()` | Query string | `/projects?status=active` |
+| `@Body()` | Request body | JSON payload |
+| `@Headers()` | HTTP headers | `Authorization` |
+| `@Req()` | Entire request | Request object |
+| `@Ip()` | Client IP | IP address |
+
+---
+
+# 10. Real-World API Examples
+
+## Get a project by ID
+
+```http
+GET /projects/101
+```
+
+```typescript
+@Get(':id')
+getProject(@Param('id') id: string) {
+  return this.projectsService.getProject(id);
+}
+```
+
+Here, `@Param()` identifies the project.
+
+---
+
+## Filter projects
+
+```http
+GET /projects?status=active
+```
+
+```typescript
+@Get()
+getProjects(@Query('status') status: string) {
+  return this.projectsService.getProjects(status);
+}
+```
+
+Here, `@Query()` filters projects.
+
+---
+
+## Pagination
+
+```http
+GET /projects?page=1&limit=10
+```
+
+```typescript
+@Get()
+getProjects(
+  @Query('page') page: string,
+  @Query('limit') limit: string,
+) {
+  return this.projectsService.getProjects(page, limit);
+}
+```
+
+Here, `@Query()` provides pagination values.
+
+---
+
+## Create a project
+
+```http
+POST /projects
+```
+
+```json
+{
+  "name": "Shree Cement",
+  "status": "active"
+}
+```
+
+```typescript
+@Post()
+createProject(@Body() body: any) {
+  return this.projectsService.createProject(body);
+}
+```
+
+Here, `@Body()` extracts the submitted data.
+
+---
+
+# 11. Important: Query Parameters Are Strings
+
+Query parameters are generally received as strings.
+
+For example:
+
+```http
+GET /projects?limit=10
+```
+
+Without transformation:
+
+```typescript
+limit = "10"
+```
+
+This is a string, not a number.
+
+To convert it into a number, you can use `ParseIntPipe`.
+
+```typescript
+import { Controller, Get, Query, ParseIntPipe } from '@nestjs/common';
+
+@Controller('projects')
+export class ProjectsController {
+
+  @Get()
+  getProjects(
+    @Query('limit', ParseIntPipe) limit: number,
+  ) {
+    return limit;
+  }
+}
+```
+
+Now NestJS parses the value into an integer.
+
+If the value cannot be parsed, NestJS throws an HTTP exception.
+
+---
+
+# 12. Request Flow
+
+```text
+Client
+  |
+  | HTTP Request
+  |
+  | GET /projects/101?status=active
+  v
+NestJS Controller
+  |
+  |-- @Param()  ---> 101
+  |
+  |-- @Query()  ---> status=active
+  |
+  |-- @Body()  ---> Request payload
+  |
+  |-- @Headers() ---> Request headers
+  |
+  v
+Controller Handler
+  |
+  v
+Service
+  |
+  v
+Database
+  |
+  v
+Response
+```
+
+---
+
+# 13. Interview-Ready Answer
+
+In NestJS, parameter decorators are used to extract specific information from incoming HTTP requests.
+
+`@Param()` is used to extract route parameters from the URL path, such as an ID in `/users/10`.
+
+`@Query()` is used to extract query string parameters, which are generally used for filtering, searching, sorting and pagination, such as `/users?page=1&limit=10`.
+
+`@Body()` is used to extract data from the request body, typically when creating or updating resources.
+
+`@Headers()` is used to access HTTP headers, such as authorization tokens, while `@Req()` provides access to the entire request object.
+
+I generally prefer using specific decorators instead of `@Req()` because they make the controller cleaner, more readable and easier to maintain.
+
+---
+
+# 14. Quick Revision
+
+| Decorator | Remember |
+|---|---|
+| `@Param()` | Which resource? |
+| `@Query()` | How should I filter, search or retrieve it? |
+| `@Body()` | What data am I sending? |
+| `@Headers()` | What metadata is attached to the request? |
+| `@Req()` | Give me the entire request object. |
+| `@Ip()` | Give me the client IP. |
+
+---
+
+## Simple Example to Remember
+
+```http
+GET /users/10?role=admin
+```
+
+- `@Param('id')` → `10`
+- `@Query('role')` → `admin`
+
+```http
+POST /users
+```
+
+```json
+{
+  "name": "Vipul",
+  "email": "vipul@example.com"
+}
+```
+
+- `@Body()` → Extracts the submitted JSON data.
+
+
+
+
