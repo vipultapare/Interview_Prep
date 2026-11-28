@@ -3404,3 +3404,1081 @@ In NestJS, DTOs define the structure of incoming data, and we use validation dec
 ---
 
 
+# Guards in NestJS
+
+## 1. What is a Guard?
+
+A Guard in NestJS is used to determine whether an incoming request is allowed to access a particular API endpoint or not.
+
+In simple words:
+
+> A Guard acts like a security checkpoint before a request reaches the controller method.
+
+Imagine a company building. Before entering the building, a security guard checks your ID card. If you are authorized, you can enter. Otherwise, you are stopped.
+
+A NestJS Guard works similarly. When a request comes to a protected API, the Guard checks whether the request is allowed to proceed.
+
+For example:
+
+| API | Access |
+|---|---|
+| `GET /products` | Public |
+| `GET /profile` | Authenticated users |
+| `GET /reports` | ADMIN or MANAGER |
+| `DELETE /users/:id` | ADMIN only |
+
+Guards help us implement authentication and authorization in our application.
+
+---
+
+## 2. Why do we need Guards?
+
+Suppose we have an API:
+
+```typescript
+@Get('dashboard')
+getDashboard() {
+  return 'Welcome to Dashboard';
+}
+```
+
+Without a Guard, this endpoint can execute without the authentication or authorization checks provided by that Guard.
+
+But suppose we want only authenticated users to access the Dashboard.
+
+We need a mechanism to check the request before the controller method executes.
+
+This is where Guards are used.
+
+---
+
+## 3. NestJS Request Lifecycle
+
+Guards execute after middleware and before interceptors and pipes in the NestJS request lifecycle.
+
+```text
+Incoming HTTP Request
+        |
+        v
+    Middleware
+        |
+        v
+      Guards
+        |
+        v
+   Interceptors
+        |
+        v
+      Pipes
+        |
+        v
+   Controller
+        |
+        v
+     Service
+        |
+        v
+    Database
+```
+
+Guards can decide whether a request should proceed to the next stages.
+
+If the Guard allows the request, processing continues.
+
+If the Guard blocks the request, the controller handler does not execute.
+
+---
+
+## 4. Understanding CanActivate
+
+Every Guard commonly implements the `CanActivate` interface.
+
+The interface requires a method called:
+
+```typescript
+canActivate(context: ExecutionContext)
+```
+
+Example:
+
+```typescript
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+} from '@nestjs/common';
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+
+  canActivate(context: ExecutionContext): boolean {
+    return true;
+  }
+}
+```
+
+### Important concepts
+
+| Concept | Meaning |
+|---|---|
+| `@Injectable()` | Makes the class available to NestJS Dependency Injection |
+| `CanActivate` | Interface that defines the Guard contract |
+| `ExecutionContext` | Provides information about the current request, controller and handler |
+| `canActivate()` | Method that decides whether the request should proceed |
+| `return true` | Allows the request |
+| `return false` | Blocks the request |
+
+A Guard can return a boolean, Promise or Observable of a boolean.
+
+---
+
+## 5. What is ExecutionContext?
+
+`ExecutionContext` provides information about the current execution context.
+
+In an HTTP application, it helps us access:
+
+- HTTP Request
+- HTTP Response
+- Controller
+- Route handler
+- Execution type
+
+To access the request:
+
+```typescript
+const request = context.switchToHttp().getRequest();
+```
+
+This gives us access to the current HTTP request object.
+
+For example, the request object contains:
+
+```typescript
+request.headers
+request.body
+request.params
+request.query
+request.user
+```
+
+We don't create `ExecutionContext` ourselves. NestJS provides it when executing the Guard.
+
+---
+
+# JWT Authentication
+
+## 6. What is JWT?
+
+JWT stands for JSON Web Token.
+
+JWT is commonly used to transmit identity and authorization claims between a client and a server.
+
+A JWT is typically generated after a user successfully logs in.
+
+For example, a user submits:
+
+```json
+{
+  "email": "user@gmail.com",
+  "password": "mypassword"
+}
+```
+
+The backend validates these credentials against the database.
+
+If the credentials are correct, the backend generates a JWT.
+
+---
+
+## 7. JWT Structure
+
+A JWT consists of three parts:
+
+```text
+HEADER.PAYLOAD.SIGNATURE
+```
+
+Example:
+
+```text
+xxxxx.yyyyy.zzzzz
+```
+
+### Header
+
+Contains information about the token type and signing algorithm.
+
+### Payload
+
+Contains claims about the user or token.
+
+Example:
+
+```json
+{
+  "sub": 101,
+  "email": "user@gmail.com",
+  "role": "ADMIN",
+  "iat": 1760000000,
+  "exp": 1760003600
+}
+```
+
+| Property | Meaning |
+|---|---|
+| `sub` | Subject, commonly the user ID |
+| `email` | User email |
+| `role` | Role or authorization claim |
+| `iat` | Issued-at timestamp |
+| `exp` | Expiration timestamp |
+
+JWT payloads are encoded, not encrypted by default.
+
+Never store passwords or sensitive secrets in JWT payloads.
+
+### Signature
+
+The signature helps verify that the token was signed by a trusted issuer and that the signed contents have not been tampered with.
+
+---
+
+## 8. How is a JWT generated?
+
+During login:
+
+```text
+User
+  |
+  | Email + Password
+  v
+Backend
+  |
+  v
+Database
+  |
+  | Verify credentials
+  v
+Authentication Service
+  |
+  v
+Generate JWT
+  |
+  v
+Return Token to Client
+```
+
+The backend signs the token using a secret key or private key, depending on the signing algorithm.
+
+Conceptually:
+
+```text
+JWT Payload + Signing Key
+          |
+          v
+      Signed JWT
+```
+
+The signing key must remain on the server.
+
+---
+
+# Authentication vs Authorization
+
+## 9. Authentication
+
+Authentication answers:
+
+> Who are you?
+
+It verifies the identity of the user.
+
+For JWT authentication, this commonly involves:
+
+- Extracting the token.
+- Verifying its signature.
+- Checking expiration and relevant claims.
+- Extracting trusted identity information.
+
+Example:
+
+```json
+{
+  "sub": 101,
+  "email": "user@gmail.com",
+  "role": "ADMIN"
+}
+```
+
+---
+
+## 10. Authorization
+
+Authorization answers:
+
+> What are you allowed to access?
+
+It checks whether an authenticated user has permission to perform a specific action.
+
+Examples:
+
+| User Role | Permission |
+|---|---|
+| ADMIN | Delete users |
+| MANAGER | View reports |
+| USER | View personal profile |
+
+Authentication verifies the identity.
+
+Authorization checks the permissions.
+
+---
+
+# Implementing JWT Verification in NestJS
+
+## 11. Installing JWT Package
+
+```bash
+npm install @nestjs/jwt
+```
+
+---
+
+## 12. Configure JwtModule
+
+In an AuthModule, configure the JwtModule.
+
+```typescript
+import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+
+@Module({
+  imports: [
+    JwtModule.register({
+      secret: process.env.JWT_SECRET,
+      signOptions: {
+        expiresIn: '1h',
+      },
+    }),
+  ],
+})
+export class AuthModule {}
+```
+
+For production, keep secrets in environment variables or a secure secret-management system.
+
+Do not hardcode signing secrets in your source code.
+
+---
+
+## 13. Generating a JWT
+
+Example AuthService:
+
+```typescript
+import { Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+
+@Injectable()
+export class AuthService {
+
+  constructor(
+    private readonly jwtService: JwtService,
+  ) {}
+
+  async login(user: any) {
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+    };
+
+    return {
+      access_token: await this.jwtService.signAsync(payload),
+    };
+  }
+}
+```
+
+Here:
+
+```typescript
+const payload = {
+  sub: user.id,
+  email: user.email,
+  role: user.role,
+};
+```
+
+We prepare the claims we want to put inside the token.
+
+Then:
+
+```typescript
+this.jwtService.signAsync(payload);
+```
+
+signs the payload and generates the JWT.
+
+The token is returned to the client.
+
+---
+
+# Implementing AuthGuard
+
+## 14. Why do we need an AuthGuard?
+
+Suppose the client sends this request:
+
+```http
+GET /dashboard
+Authorization: Bearer eyJhbGciOiJIUzI1Ni...
+```
+
+The backend must:
+
+1. Extract the Authorization header.
+2. Extract the JWT.
+3. Verify the token.
+4. Check relevant claims such as expiration.
+5. Extract the verified payload.
+6. Attach the payload to the request.
+7. Allow or reject the request.
+
+---
+
+## 15. Create AuthGuard
+
+Create:
+
+`auth.guard.ts`
+
+```typescript
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  UnauthorizedException,
+} from '@nestjs/common';
+
+import { JwtService } from '@nestjs/jwt';
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+
+  constructor(
+    private readonly jwtService: JwtService,
+  ) {}
+
+  async canActivate(
+    context: ExecutionContext,
+  ): Promise<boolean> {
+
+    const request = context.switchToHttp().getRequest();
+
+    const authHeader = request.headers.authorization;
+
+    if (!authHeader) {
+      throw new UnauthorizedException('Token missing');
+    }
+
+    const [type, token] = authHeader.split(' ');
+
+    if (type !== 'Bearer' || !token) {
+      throw new UnauthorizedException('Invalid token format');
+    }
+
+    try {
+
+      const payload = await this.jwtService.verifyAsync(token);
+
+      request.user = payload;
+
+    } catch (error) {
+
+      throw new UnauthorizedException(
+        'Invalid or expired token',
+      );
+
+    }
+
+    return true;
+  }
+}
+```
+
+---
+
+## 16. Understanding AuthGuard step by step
+
+### Step 1: Get the HTTP request
+
+```typescript
+const request = context.switchToHttp().getRequest();
+```
+
+This gives us access to the incoming request.
+
+### Step 2: Extract the Authorization header
+
+```typescript
+const authHeader = request.headers.authorization;
+```
+
+The client might send:
+
+```http
+Authorization: Bearer abc123
+```
+
+### Step 3: Check whether the header exists
+
+```typescript
+if (!authHeader) {
+  throw new UnauthorizedException('Token missing');
+}
+```
+
+If the header is missing, we reject the request.
+
+### Step 4: Extract the token
+
+```typescript
+const [type, token] = authHeader.split(' ');
+```
+
+For:
+
+```http
+Authorization: Bearer abc123
+```
+
+We get:
+
+```text
+type = Bearer
+token = abc123
+```
+
+### Step 5: Verify the JWT
+
+```typescript
+const payload = await this.jwtService.verifyAsync(token);
+```
+
+This verifies the JWT using the configured verification key and validates relevant JWT claims, such as expiration when present.
+
+If the token is invalid, expired, or cannot be verified, the method throws an error.
+
+### Step 6: Attach the payload to the request
+
+```typescript
+request.user = payload;
+```
+
+After verification, we attach the trusted token payload to the request.
+
+Example:
+
+```typescript
+request.user = {
+  sub: 101,
+  email: 'user@gmail.com',
+  role: 'ADMIN',
+};
+```
+
+Other parts of the application can now access the verified user information.
+
+### Step 7: Allow the request
+
+```typescript
+return true;
+```
+
+The request is allowed to proceed.
+
+---
+
+# Database Verification
+
+## 17. Do we need to query the database for every request?
+
+No, not necessarily.
+
+JWT authentication can be stateless.
+
+After a user logs in, the backend generates a signed token containing relevant claims.
+
+For subsequent requests, the backend can verify the token's signature and expiration without querying the database every time.
+
+### JWT verification without a database lookup
+
+```text
+Client Request
+     |
+     v
+AuthGuard
+     |
+     v
+Verify JWT Signature
+     |
+     v
+Check Expiration
+     |
+     v
+Extract Claims
+     |
+     v
+Controller
+```
+
+The backend can verify the JWT using its configured signing or verification key.
+
+---
+
+## 18. When do we need a database lookup?
+
+Sometimes we need additional checks.
+
+For example:
+
+- Is the user still active?
+- Has the account been deleted?
+- Has the user been blocked?
+- Has the user's role changed?
+- Has the token been revoked?
+- Does the user still have the required permissions?
+
+In these cases, the backend might query the database or another state store.
+
+### Example
+
+Suppose the token contains:
+
+```json
+{
+  "sub": 101,
+  "role": "ADMIN"
+}
+```
+
+But the database says:
+
+```text
+id: 101
+role: USER
+isActive: false
+```
+
+The JWT may still have a valid signature and may not have expired.
+
+However, the application can reject the user because their account is disabled.
+
+This is an additional security check, not a requirement of basic JWT signature verification.
+
+---
+
+## 19. JWT Authentication with Database Verification
+
+```text
+Incoming Request
+      |
+      v
+AuthGuard
+      |
+      v
+Verify JWT
+      |
+      v
+Extract User ID
+      |
+      v
+Database Lookup
+      |
+      v
+Check User Status
+      |
+      v
+Allow / Reject
+```
+
+Depending on the application's requirements, database lookups may be replaced or optimized using caching, session stores, revocation lists or other mechanisms.
+
+---
+
+# Applying the Guard
+
+## 20. Protect a Controller
+
+```typescript
+import {
+  Controller,
+  Get,
+  UseGuards,
+} from '@nestjs/common';
+
+import { AuthGuard } from './auth.guard';
+
+@Controller('dashboard')
+export class DashboardController {
+
+  @Get()
+  @UseGuards(AuthGuard)
+  getDashboard() {
+    return 'Welcome to Dashboard';
+  }
+}
+```
+
+The `@UseGuards(AuthGuard)` decorator tells NestJS to execute the Guard before executing the controller handler.
+
+---
+
+## 21. Controller-level Guards
+
+```typescript
+@Controller('users')
+@UseGuards(AuthGuard)
+export class UsersController {
+
+  @Get('profile')
+  getProfile() {
+    return 'Profile';
+  }
+
+  @Get()
+  getUsers() {
+    return 'Users';
+  }
+}
+```
+
+The Guard applies to all route handlers in this controller.
+
+---
+
+## 22. Global Guards
+
+A Guard can also be applied globally.
+
+```typescript
+app.useGlobalGuards(new AuthGuard());
+```
+
+However, if the Guard requires dependencies such as JwtService, registering it through NestJS dependency injection using `APP_GUARD` is generally preferable.
+
+Example:
+
+```typescript
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+
+@Module({
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: AuthGuard,
+    },
+  ],
+})
+export class AppModule {}
+```
+
+---
+
+# Role-Based Authorization
+
+## 23. Why do we need a RolesGuard?
+
+Suppose our application has:
+
+- ADMIN
+- MANAGER
+- USER
+
+We want:
+
+| API | Required Role |
+|---|---|
+| `GET /profile` | Authenticated user |
+| `GET /reports` | ADMIN or MANAGER |
+| `DELETE /users/:id` | ADMIN |
+
+AuthGuard verifies the user's identity.
+
+But we also need to check the user's role.
+
+This is the responsibility of a RolesGuard.
+
+---
+
+## 24. Create Roles Decorator
+
+`roles.decorator.ts`
+
+```typescript
+import { SetMetadata } from '@nestjs/common';
+
+export const ROLES_KEY = 'roles';
+
+export const Roles = (...roles: string[]) =>
+  SetMetadata(ROLES_KEY, roles);
+```
+
+This decorator stores metadata about the roles required by a route.
+
+Example:
+
+```typescript
+@Roles('ADMIN')
+```
+
+This means the route requires the ADMIN role when used with a RolesGuard that reads this metadata.
+
+---
+
+## 25. Create RolesGuard
+
+`roles.guard.ts`
+
+```typescript
+import {
+  Injectable,
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+} from '@nestjs/common';
+
+import { Reflector } from '@nestjs/core';
+
+import { ROLES_KEY } from './roles.decorator';
+
+@Injectable()
+export class RolesGuard implements CanActivate {
+
+  constructor(
+    private readonly reflector: Reflector,
+  ) {}
+
+  canActivate(context: ExecutionContext): boolean {
+
+    const requiredRoles = this.reflector.getAllAndOverride<string[]>(
+      ROLES_KEY,
+      [
+        context.getHandler(),
+        context.getClass(),
+      ],
+    );
+
+    if (!requiredRoles) {
+      return true;
+    }
+
+    const request = context.switchToHttp().getRequest();
+
+    const user = request.user;
+
+    if (!user || !requiredRoles.includes(user.role)) {
+      throw new ForbiddenException('Access denied');
+    }
+
+    return true;
+  }
+}
+```
+
+---
+
+## 26. What is Reflector?
+
+Reflector is a NestJS utility that allows us to read metadata attached to controllers or route handlers.
+
+The `Roles` decorator stores metadata.
+
+For example:
+
+```typescript
+@Roles('ADMIN')
+```
+
+The Reflector reads this metadata.
+
+```typescript
+const requiredRoles = this.reflector.getAllAndOverride<string[]>(
+  ROLES_KEY,
+  [
+    context.getHandler(),
+    context.getClass(),
+  ],
+);
+```
+
+This retrieves the roles required by the current route or controller.
+
+---
+
+## 27. Apply RolesGuard
+
+```typescript
+import {
+  Controller,
+  Delete,
+  Param,
+  UseGuards,
+} from '@nestjs/common';
+
+import { Roles } from './roles.decorator';
+import { RolesGuard } from './roles.guard';
+
+@Controller('users')
+@UseGuards(RolesGuard)
+export class UsersController {
+
+  @Delete(':id')
+  @Roles('ADMIN')
+  deleteUser(@Param('id') id: string) {
+    return `User ${id} deleted`;
+  }
+}
+```
+
+Now the `DELETE /users/:id` endpoint requires the ADMIN role.
+
+---
+
+# Authentication and Authorization Together
+
+## 28. Use Both Guards
+
+```typescript
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('ADMIN')
+@Delete(':id')
+deleteUser() {
+  return 'User deleted';
+}
+```
+
+The AuthGuard verifies the JWT and attaches the verified claims to `request.user`.
+
+The RolesGuard checks whether the authenticated user has the required role.
+
+The controller executes only if both Guards allow the request.
+
+---
+
+## 29. Complete Request Flow
+
+```text
+Client
+  |
+  | Authorization: Bearer JWT
+  v
+AuthGuard
+  |
+  |-- Extract token
+  |-- Verify signature
+  |-- Check expiration
+  |-- Extract claims
+  |-- Attach claims to request.user
+  |
+  v
+RolesGuard
+  |
+  |-- Read required roles
+  |-- Check user role
+  |
+  v
+Controller
+  |
+  v
+Service
+  |
+  v
+Repository
+  |
+  v
+Database
+```
+
+---
+
+# 401 Unauthorized vs 403 Forbidden
+
+| Status Code | Meaning |
+|---|---|
+| `401 Unauthorized` | Authentication is missing or invalid |
+| `403 Forbidden` | Authentication may be valid, but the user does not have sufficient permission |
+
+### Example
+
+| Scenario | Response |
+|---|---|
+| Token missing | 401 |
+| Token invalid | 401 |
+| Token expired | 401 |
+| USER tries to access ADMIN API | 403 |
+| ADMIN accesses ADMIN API | Allowed |
+
+---
+
+# Guards vs Middleware
+
+| Middleware | Guards |
+|---|---|
+| Executes before Guards | Executes after middleware |
+| General request processing | Access-control decisions |
+| Doesn't inherently know the handler that will execute | Access to ExecutionContext |
+| Uses `next()` to continue | Returns boolean, Promise or Observable |
+| Often used for logging, parsing, general request processing | Often used for authentication and authorization |
+
+---
+
+# Guards vs Other NestJS Concepts
+
+| Concept | Responsibility |
+|---|---|
+| Guard | Determines whether the request is allowed |
+| Pipe | Validates or transforms incoming data |
+| DTO | Defines request data structure and validation rules |
+| Controller | Handles incoming HTTP requests |
+| Provider / Service | Business logic |
+| Repository | Database operations |
+| Entity | Maps application classes to database tables |
+| Interceptor | Wraps request/response handling |
+| Exception Filter | Handles exceptions |
+
+---
+
+# Interview Answer
+
+Guards in NestJS are used to determine whether an incoming request is allowed to access a particular route or not. They implement the CanActivate interface and contain a canActivate method, which decides whether the request should proceed or be blocked.
+
+Guards are commonly used for authentication and authorization. For example, an authentication Guard can verify a JWT token before allowing a user to access a protected API, while a role-based Guard can check whether the authenticated user has the required permissions, such as ADMIN or MANAGER.
+
+Guards have access to ExecutionContext, which allows them to inspect the current request, controller and route handler. We can apply Guards at the method level, controller level, or globally.
+
+In a typical NestJS application, authentication is handled using Guards, request validation is handled using Pipes, business logic is handled by Services, and database operations are handled by repositories.
+
+---
+
+# Key Takeaways
+
+- A Guard acts as a security checkpoint for an API.
+- Guards implement the `CanActivate` interface.
+- `canActivate()` decides whether a request should proceed.
+- `ExecutionContext` gives access to the current execution context.
+- `@UseGuards()` applies Guards to routes or controllers.
+- Authentication answers: Who are you?
+- Authorization answers: What are you allowed to access?
+- JWT signature verification doesn't necessarily require a database lookup.
+- Database checks can be used to verify current account status, revocation or permissions.
+- `AuthGuard` commonly verifies JWTs.
+- `RolesGuard` commonly checks authorization.
+- `401` is associated with failed or missing authentication.
+- `403` is associated with insufficient authorization.
+
+
+
