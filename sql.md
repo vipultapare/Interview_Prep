@@ -801,3 +801,746 @@ Because it maintains a balanced structure so that searches do not become unneces
 - When Indexes Become Inefficient
 
 
+
+# SQL ORDER BY, LIMIT, OFFSET, GROUP BY and HAVING
+
+## 1. Introduction
+
+In SQL, different clauses are used to retrieve, filter, group, sort and limit records.
+
+The most commonly used clauses are:
+
+- `ORDER BY` - Sorts records.
+- `LIMIT` - Restricts the number of records returned.
+- `OFFSET` - Skips a specified number of records.
+- `GROUP BY` - Groups records with matching values.
+- `HAVING` - Filters grouped records.
+
+These clauses are frequently used in backend APIs, dashboards, reports and pagination.
+
+---
+
+## 2. Sample Orders Table
+
+Let's use the following table throughout this README.
+
+### orders
+
+| order_id | customer | city | amount |
+|---|---|---|---:|
+| 101 | Vipul | Bangalore | 500 |
+| 102 | Rahul | Mumbai | 1200 |
+| 103 | Vipul | Bangalore | 800 |
+| 104 | Amit | Delhi | 700 |
+| 105 | Rahul | Mumbai | 300 |
+| 106 | Amit | Delhi | 1500 |
+| 107 | Neha | Bangalore | 900 |
+| 108 | Neha | Bangalore | 200 |
+
+---
+
+# 3. ORDER BY
+
+## What is ORDER BY?
+
+`ORDER BY` is used to sort the records returned by a SQL query.
+
+Records can be sorted in:
+
+- Ascending order (`ASC`)
+- Descending order (`DESC`)
+
+### Ascending Order
+
+```sql
+SELECT *
+FROM orders
+ORDER BY amount ASC;
+```
+
+`ASC` sorts values from smallest to largest.
+
+| order_id | amount |
+|---|---:|
+| 108 | 200 |
+| 105 | 300 |
+| 101 | 500 |
+| 104 | 700 |
+| 103 | 800 |
+| 107 | 900 |
+| 102 | 1200 |
+| 106 | 1500 |
+
+### Descending Order
+
+```sql
+SELECT *
+FROM orders
+ORDER BY amount DESC;
+```
+
+`DESC` sorts values from largest to smallest.
+
+| order_id | amount |
+|---|---:|
+| 106 | 1500 |
+| 102 | 1200 |
+| 107 | 900 |
+| 103 | 800 |
+| 104 | 700 |
+| 101 | 500 |
+| 105 | 300 |
+| 108 | 200 |
+
+### ASC vs DESC
+
+| Keyword | Meaning |
+|---|---|
+| ASC | Ascending order |
+| DESC | Descending order |
+
+If neither is specified, ascending order is the default.
+
+### Sorting by Multiple Columns
+
+```sql
+SELECT *
+FROM orders
+ORDER BY city ASC, amount DESC;
+```
+
+This query:
+
+1. Sorts records by city alphabetically.
+2. Within each city, sorts orders from highest amount to lowest.
+
+### Why do we use ORDER BY?
+
+- Fetch latest records first.
+- Sort products by price.
+- Sort employees alphabetically.
+- Sort transactions by date.
+- Display highest-value orders first.
+
+---
+
+# 4. LIMIT
+
+## What is LIMIT?
+
+`LIMIT` restricts the number of rows returned by a query.
+
+Suppose our table contains 8 records, but we only want 3 records.
+
+```sql
+SELECT *
+FROM orders
+LIMIT 3;
+```
+
+The database returns only 3 records.
+
+### LIMIT with ORDER BY
+
+```sql
+SELECT *
+FROM orders
+ORDER BY amount DESC
+LIMIT 3;
+```
+
+This query returns the three highest-amount orders.
+
+| order_id | amount |
+|---|---:|
+| 106 | 1500 |
+| 102 | 1200 |
+| 107 | 900 |
+
+### Important
+
+Without `ORDER BY`, the database does not guarantee which rows will be returned by `LIMIT`.
+
+Therefore, when retrieving a specific subset of records, using `ORDER BY` is generally important.
+
+---
+
+# 5. OFFSET
+
+## What is OFFSET?
+
+`OFFSET` tells the database how many rows to skip before returning the results.
+
+### Example
+
+```sql
+SELECT *
+FROM orders
+OFFSET 3;
+```
+
+The database skips the first 3 rows and returns the remaining rows.
+
+Conceptually:
+
+| Record | Status |
+|---|---|
+| Order 101 | Skipped |
+| Order 102 | Skipped |
+| Order 103 | Skipped |
+| Order 104 | Returned |
+| Order 105 | Returned |
+| Order 106 | Returned |
+| Order 107 | Returned |
+| Order 108 | Returned |
+
+### OFFSET with ORDER BY
+
+```sql
+SELECT *
+FROM orders
+ORDER BY order_id ASC
+OFFSET 3;
+```
+
+The database sorts the results by order ID and skips the first 3 records.
+
+---
+
+# 6. LIMIT and OFFSET Together
+
+LIMIT and OFFSET are commonly used for pagination.
+
+Pagination means retrieving records in smaller batches instead of fetching all records at once.
+
+For example, suppose an application has 1,000 orders.
+
+Instead of fetching all 1,000 records, we fetch 10 records per page.
+
+### Page 1
+
+```sql
+SELECT *
+FROM orders
+ORDER BY order_id ASC
+LIMIT 10 OFFSET 0;
+```
+
+- LIMIT = 10
+- OFFSET = 0
+
+Returns the first 10 records.
+
+### Page 2
+
+```sql
+SELECT *
+FROM orders
+ORDER BY order_id ASC
+LIMIT 10 OFFSET 10;
+```
+
+- LIMIT = 10
+- OFFSET = 10
+
+Skips the first 10 records and returns the next 10.
+
+### Page 3
+
+```sql
+SELECT *
+FROM orders
+ORDER BY order_id ASC
+LIMIT 10 OFFSET 20;
+```
+
+- LIMIT = 10
+- OFFSET = 20
+
+Skips the first 20 records and returns the next 10.
+
+### Pagination Formula
+
+```text
+OFFSET = (Page Number - 1) * Page Size
+```
+
+Example:
+
+```text
+Page Number = 3
+Page Size = 10
+
+OFFSET = (3 - 1) * 10
+
+OFFSET = 20
+```
+
+| Page | Page Size | OFFSET |
+|---|---:|---:|
+| 1 | 10 | 0 |
+| 2 | 10 | 10 |
+| 3 | 10 | 20 |
+| 4 | 10 | 30 |
+| 5 | 10 | 40 |
+
+---
+
+# 7. Pagination in Backend APIs
+
+Suppose a frontend sends:
+
+```text
+GET /orders?page=3&limit=10
+```
+
+The backend receives:
+
+- Page = 3
+- Limit = 10
+
+The backend calculates:
+
+```typescript
+const page = 3;
+const limit = 10;
+
+const offset = (page - 1) * limit;
+```
+
+The result:
+
+```text
+offset = 20
+```
+
+The SQL query becomes:
+
+```sql
+SELECT *
+FROM orders
+ORDER BY order_id ASC
+LIMIT 10 OFFSET 20;
+```
+
+## NestJS Pagination Example
+
+```typescript
+async findOrders(page: number, limit: number) {
+  const offset = (page - 1) * limit;
+
+  return this.orderRepository.find({
+    skip: offset,
+    take: limit,
+    order: {
+      id: 'ASC',
+    },
+  });
+}
+```
+
+In TypeORM:
+
+- `skip` generally corresponds to OFFSET.
+- `take` generally corresponds to LIMIT.
+
+### Why is Pagination Important?
+
+- Avoids returning too many records in a single API response.
+- Reduces the amount of data transferred.
+- Improves frontend loading experience.
+- Makes large data sets easier to navigate.
+
+---
+
+# 8. GROUP BY
+
+## What is GROUP BY?
+
+`GROUP BY` groups records that have the same values in one or more columns.
+
+It is commonly used with aggregate functions.
+
+### Example
+
+Suppose we want to calculate the total sales generated by each city.
+
+```sql
+SELECT city, SUM(amount) AS total_amount
+FROM orders
+GROUP BY city;
+```
+
+### What happens?
+
+The database:
+
+1. Reads the records.
+2. Groups records having the same city.
+3. Calculates the total amount for each city.
+4. Returns one row per city.
+
+### Result
+
+| city | total_amount |
+|---|---:|
+| Bangalore | 2400 |
+| Mumbai | 1500 |
+| Delhi | 2200 |
+
+### Why use GROUP BY?
+
+Instead of getting individual orders, we get summarized information for each group.
+
+For example:
+
+- Total sales per city.
+- Number of orders per customer.
+- Average salary per department.
+- Total revenue per product category.
+
+---
+
+# 9. Aggregate Functions
+
+Aggregate functions perform calculations on multiple rows.
+
+| Function | Purpose |
+|---|---|
+| COUNT() | Counts records |
+| SUM() | Calculates total |
+| AVG() | Calculates average |
+| MAX() | Finds maximum |
+| MIN() | Finds minimum |
+
+## COUNT
+
+Count orders per city:
+
+```sql
+SELECT city, COUNT(*) AS total_orders
+FROM orders
+GROUP BY city;
+```
+
+| city | total_orders |
+|---|---:|
+| Bangalore | 4 |
+| Mumbai | 2 |
+| Delhi | 2 |
+
+## SUM
+
+Calculate total sales per city:
+
+```sql
+SELECT city, SUM(amount) AS total_amount
+FROM orders
+GROUP BY city;
+```
+
+## AVG
+
+Calculate the average order amount per city:
+
+```sql
+SELECT city, AVG(amount) AS average_amount
+FROM orders
+GROUP BY city;
+```
+
+## MAX
+
+Find the highest order amount per city:
+
+```sql
+SELECT city, MAX(amount) AS highest_order
+FROM orders
+GROUP BY city;
+```
+
+## MIN
+
+Find the lowest order amount per city:
+
+```sql
+SELECT city, MIN(amount) AS lowest_order
+FROM orders
+GROUP BY city;
+```
+
+---
+
+# 10. WHERE with GROUP BY
+
+WHERE filters individual rows before grouping.
+
+### Example
+
+Suppose we want to calculate total sales per city, but only for orders above 500.
+
+```sql
+SELECT city, SUM(amount) AS total_amount
+FROM orders
+WHERE amount > 500
+GROUP BY city;
+```
+
+### Processing
+
+1. WHERE removes orders whose amount is 500 or less.
+2. GROUP BY groups the remaining records by city.
+3. SUM calculates the total amount for each city.
+
+### Important
+
+WHERE filters individual records before grouping.
+
+---
+
+# 11. HAVING
+
+## What is HAVING?
+
+HAVING filters groups created using GROUP BY.
+
+### Example
+
+Suppose we want to find cities where total sales exceed 2,000.
+
+```sql
+SELECT city, SUM(amount) AS total_amount
+FROM orders
+GROUP BY city
+HAVING SUM(amount) > 2000;
+```
+
+### Result
+
+| city | total_amount |
+|---|---:|
+| Bangalore | 2400 |
+| Delhi | 2200 |
+
+Mumbai is excluded because its total sales are 1,500.
+
+### WHERE vs HAVING
+
+| WHERE | HAVING |
+|---|---|
+| Filters individual rows | Filters groups |
+| Applied before grouping | Applied after grouping |
+| Filters normal column values | Commonly filters aggregate results |
+| `WHERE amount > 500` | `HAVING SUM(amount) > 2000` |
+
+### Example Using Both
+
+```sql
+SELECT city, SUM(amount) AS total_amount
+FROM orders
+WHERE amount > 300
+GROUP BY city
+HAVING SUM(amount) > 1000;
+```
+
+This query:
+
+1. Removes orders with amounts of 300 or less.
+2. Groups the remaining orders by city.
+3. Calculates total sales per city.
+4. Removes groups whose total sales are 1,000 or less.
+
+---
+
+# 12. SQL Logical Execution Order
+
+SQL is written in one order, but its logical processing order is different.
+
+### SQL Query
+
+```sql
+SELECT city, SUM(amount) AS total_sales
+FROM orders
+WHERE amount > 300
+GROUP BY city
+HAVING SUM(amount) > 1000
+ORDER BY total_sales DESC
+LIMIT 2
+OFFSET 0;
+```
+
+### Logical Execution Sequence
+
+| Sequence | Clause | Purpose |
+|---|---|---|
+| 1 | FROM | Identify source table |
+| 2 | WHERE | Filter individual rows |
+| 3 | GROUP BY | Group records |
+| 4 | HAVING | Filter groups |
+| 5 | SELECT | Select and calculate output |
+| 6 | ORDER BY | Sort the output |
+| 7 | LIMIT | Restrict the number of rows |
+| 8 | OFFSET | Skip rows |
+
+### Visual Flow
+
+```text
+FROM
+  |
+  v
+WHERE
+  |
+  v
+GROUP BY
+  |
+  v
+HAVING
+  |
+  v
+SELECT
+  |
+  v
+ORDER BY
+  |
+  v
+LIMIT
+  |
+  v
+OFFSET
+```
+
+This is the logical processing sequence for understanding SELECT queries. The database optimizer may execute operations differently physically.
+
+---
+
+# 13. Complete Practical Example
+
+```sql
+SELECT city, SUM(amount) AS total_sales
+FROM orders
+WHERE amount > 300
+GROUP BY city
+HAVING SUM(amount) > 1000
+ORDER BY total_sales DESC
+LIMIT 2
+OFFSET 0;
+```
+
+### Step 1: FROM
+
+Read records from the orders table.
+
+### Step 2: WHERE
+
+Remove orders whose amount is 300 or less.
+
+### Step 3: GROUP BY
+
+Group the remaining records by city.
+
+### Step 4: Calculate SUM
+
+Calculate total sales for each city.
+
+### Step 5: HAVING
+
+Keep only groups whose total sales exceed 1,000.
+
+### Step 6: SELECT
+
+Return city and total_sales.
+
+### Step 7: ORDER BY
+
+Sort the cities from highest sales to lowest.
+
+### Step 8: LIMIT
+
+Return only two records.
+
+### Step 9: OFFSET
+
+Skip zero records.
+
+### Final Result
+
+| city | total_sales |
+|---|---:|
+| Delhi | 2200 |
+| Bangalore | 1700 |
+
+---
+
+# 14. Important Interview Questions
+
+### Q1. What is the difference between LIMIT and OFFSET?
+
+LIMIT restricts how many rows are returned, whereas OFFSET specifies how many rows to skip before returning the results.
+
+### Q2. Why is ORDER BY important when using LIMIT?
+
+Without ORDER BY, the database does not guarantee which rows will be returned. ORDER BY makes the result ordering explicit.
+
+### Q3. What is GROUP BY?
+
+GROUP BY combines records having the same values in specified columns and is commonly used with aggregate functions.
+
+### Q4. What is the difference between WHERE and HAVING?
+
+WHERE filters individual rows before grouping, while HAVING filters groups after GROUP BY.
+
+### Q5. What is pagination?
+
+Pagination retrieves records in smaller batches instead of fetching an entire data set at once.
+
+### Q6. How do you calculate OFFSET?
+
+```text
+OFFSET = (Page Number - 1) * Page Size
+```
+
+### Q7. Why can large OFFSET values become inefficient?
+
+The database may need to process and skip many preceding rows before returning the requested page. This can become expensive for deep pagination.
+
+### Q8. What is an alternative to OFFSET pagination?
+
+Keyset pagination, also called cursor pagination, uses the last seen ordering value or values to fetch the next page.
+
+### Q9. Can GROUP BY be used without aggregate functions?
+
+Yes. It can group rows by distinct combinations of specified columns, though DISTINCT may be more appropriate for some queries.
+
+### Q10. What is the logical SQL execution order?
+
+FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT → OFFSET.
+
+---
+
+# 15. Key Takeaways
+
+- ORDER BY sorts records.
+- ASC sorts from smallest to largest.
+- DESC sorts from largest to smallest.
+- LIMIT restricts the number of returned records.
+- OFFSET skips a specified number of records.
+- LIMIT and OFFSET are commonly used for pagination.
+- GROUP BY groups records with matching values.
+- Aggregate functions calculate values across groups.
+- WHERE filters rows before grouping.
+- HAVING filters groups after grouping.
+- ORDER BY should generally be used when predictable ordering is required.
+- Large OFFSET values can become inefficient.
+- Keyset pagination can be a better approach for deep pagination.
+
+## Next Topics
+
+- SQL JOINs
+- INNER JOIN
+- LEFT JOIN
+- RIGHT JOIN
+- FULL OUTER JOIN
+- JOINs with multiple tables
+- Indexes on JOIN columns
+
+
