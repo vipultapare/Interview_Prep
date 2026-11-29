@@ -734,3 +734,620 @@ Delta Lake is a table-storage technology that adds transactional capabilities, s
 ### Q10. Why shouldn't we use an OLTP database for all analytics?
 
 Heavy analytical queries can consume substantial resources by scanning, joining and aggregating large datasets. Separating analytical and transactional workloads can help protect the
+
+
+# RBAC vs RLS (Role-Based Access Control vs Row-Level Security)
+
+## 1. Introduction
+
+In application development, security is important because not every user should have access to every operation or every piece of data.
+
+For example, in a Project Management Application:
+
+- An Admin can manage all projects.
+- A Manager can update projects.
+- A Developer can update assigned tasks.
+- A Viewer can only read data.
+- A Manager from the IT department should not see HR department projects.
+
+To implement this kind of security, we commonly use:
+
+- RBAC (Role-Based Access Control)
+- RLS (Row-Level Security)
+
+Both are security mechanisms, but they solve different problems.
+
+---
+
+# 2. What is RBAC?
+
+RBAC stands for **Role-Based Access Control**.
+
+RBAC controls what actions a user is allowed to perform based on their assigned role.
+
+Instead of assigning permissions individually to every user, we create roles and assign permissions to those roles.
+
+## Example
+
+Suppose we have the following users:
+
+| User | Role |
+|---|---|
+| Rahul | Admin |
+| Amit | Manager |
+| Sneha | Developer |
+| Rohan | Viewer |
+
+We define permissions for each role.
+
+| Role | Permissions |
+|---|---|
+| Admin | Create, Read, Update, Delete |
+| Manager | Create, Read, Update |
+| Developer | Read projects, Update assigned tasks |
+| Viewer | Read only |
+
+## RBAC Flow
+
+```text
+User
+ |
+ |
+Assigned Role
+ |
+ |
+Permissions
+ |
+ |
+Allowed Actions
+```
+
+## Example
+
+Suppose Amit is a Manager.
+
+Amit wants to delete a project.
+
+RBAC checks whether the Manager role has the permission to delete projects.
+
+If the Manager role does not have delete permission:
+
+```text
+Request
+  |
+  v
+RBAC Check
+  |
+  v
+Delete Permission?
+  |
+  v
+No
+  |
+  v
+403 Forbidden
+```
+
+RBAC controls whether the action is allowed.
+
+---
+
+# 3. What is RLS?
+
+RLS stands for **Row-Level Security**.
+
+RLS restricts which specific rows of a database table a user can access.
+
+Instead of restricting access to an entire table, RLS allows users to access only the rows they are authorized to see or modify.
+
+## Example
+
+Suppose we have a projects table.
+
+| project_id | project_name | user_id |
+|---|---|---|
+| 101 | Project Alpha | 1 |
+| 102 | Project Beta | 2 |
+| 103 | Project Gamma | 1 |
+| 104 | Project Delta | 3 |
+
+We have three users:
+
+- User 1
+- User 2
+- User 3
+
+Suppose our RLS rule is:
+
+> A user can only access projects belonging to their own user ID.
+
+### User 1 Query
+
+```sql
+SELECT * FROM projects;
+```
+
+User 1 should only receive:
+
+| project_id | project_name | user_id |
+|---|---|---|
+| 101 | Project Alpha | 1 |
+| 103 | Project Gamma | 1 |
+
+User 1 cannot see Project Beta or Project Delta.
+
+### User 2 Query
+
+```sql
+SELECT * FROM projects;
+```
+
+User 2 should only receive:
+
+| project_id | project_name | user_id |
+|---|---|---|
+| 102 | Project Beta | 2 |
+
+The database applies the security policy to the query.
+
+---
+
+# 4. RBAC vs RLS
+
+| Feature | RBAC | RLS |
+|---|---|---|
+| Full form | Role-Based Access Control | Row-Level Security |
+| Purpose | Controls actions | Controls data rows |
+| Controls | Permissions | Data access |
+| Based on | User roles | Identity, attributes and policies |
+| Example | Manager can update projects | Manager can access only IT projects |
+| Security level | Permission/action level | Row/data level |
+| Implementation | Guards, middleware, permissions, database roles | Database policies |
+| Example restriction | Cannot delete projects | Cannot see another department's projects |
+
+## Remember
+
+```text
+RBAC = What can you do?
+
+RLS = Which rows can you access?
+```
+
+---
+
+# 5. Real-World Example
+
+Suppose we build a Project Management Application.
+
+## Users
+
+| User | Role | Department |
+|---|---|---|
+| Rahul | Admin | IT |
+| Amit | Manager | IT |
+| Sneha | Manager | HR |
+| Rohan | Developer | IT |
+
+## Projects
+
+| Project | Department | Owner |
+|---|---|---|
+| Databricks POC | IT | Amit |
+| Sensor Dashboard | IT | Rohan |
+| HR Portal | HR | Sneha |
+| Payroll System | HR | Sneha |
+
+## RBAC Rules
+
+| Role | Permissions |
+|---|---|
+| Admin | Manage all projects |
+| Manager | Read and update projects |
+| Developer | Read assigned projects and update assigned tasks |
+| Viewer | Read only |
+
+## RLS Rules
+
+| User | Data Access |
+|---|---|
+| Rahul | All projects |
+| Amit | IT projects |
+| Sneha | HR projects |
+| Rohan | Assigned projects |
+
+## What happens when Amit accesses the application?
+
+Amit is a Manager.
+
+### RBAC Check
+
+The system checks whether Amit is allowed to update projects.
+
+Result:
+
+```text
+Manager
+   |
+   v
+Update Permission
+   |
+   v
+Allowed
+```
+
+### RLS Check
+
+The database checks which projects Amit can access.
+
+Result:
+
+```text
+Amit belongs to IT
+        |
+        v
+Only IT projects are accessible
+```
+
+Amit can update IT projects but cannot access HR projects.
+
+RBAC and RLS work together.
+
+---
+
+# 6. How RBAC Works in an Application
+
+Suppose we use:
+
+- React
+- NestJS
+- PostgreSQL
+- JWT
+
+## Authentication
+
+The user logs in.
+
+The backend validates the user's credentials and generates a JWT.
+
+Example JWT payload:
+
+```json
+{
+  "sub": 101,
+  "email": "amit@example.com",
+  "role": "Manager"
+}
+```
+
+The JWT identifies the user and may carry claims such as role or permissions.
+
+## Authorization
+
+When the user calls an API:
+
+```http
+PUT /projects/101
+```
+
+NestJS checks:
+
+- Is the JWT valid?
+- Is the user authenticated?
+- Does the user's role have permission to update projects?
+
+If allowed, the request continues.
+
+---
+
+# 7. RBAC Implementation Concept in NestJS
+
+## Roles
+
+```typescript
+export enum Role {
+  ADMIN = 'Admin',
+  MANAGER = 'Manager',
+  DEVELOPER = 'Developer',
+  VIEWER = 'Viewer',
+}
+```
+
+## Roles Decorator
+
+```typescript
+import { SetMetadata } from '@nestjs/common';
+
+export const ROLES_KEY = 'roles';
+
+export const Roles = (...roles: Role[]) =>
+  SetMetadata(ROLES_KEY, roles);
+```
+
+## Guard Concept
+
+A Guard checks whether the user has the required role.
+
+Conceptually:
+
+```typescript
+if (!requiredRoles.includes(user.role)) {
+  throw new ForbiddenException();
+}
+```
+
+## Controller Example
+
+```typescript
+@Roles(Role.ADMIN, Role.MANAGER)
+@Put(':id')
+updateProject() {
+  return this.projectService.updateProject();
+}
+```
+
+Only users with the Admin or Manager role should be permitted by this role check.
+
+A production implementation should also handle authentication, role metadata, permissions, ownership checks and other security requirements appropriately.
+
+---
+
+# 8. What is RLS in PostgreSQL?
+
+PostgreSQL supports Row-Level Security.
+
+It allows us to define policies that determine which rows a database role can access.
+
+## Step 1: Create a Table
+
+```sql
+CREATE TABLE projects (
+    project_id SERIAL PRIMARY KEY,
+    project_name VARCHAR(100),
+    user_id INTEGER
+);
+```
+
+## Step 2: Insert Data
+
+```sql
+INSERT INTO projects (project_name, user_id)
+VALUES
+('Project Alpha', 1),
+('Project Beta', 2),
+('Project Gamma', 1);
+```
+
+## Step 3: Enable RLS
+
+```sql
+ALTER TABLE projects
+ENABLE ROW LEVEL SECURITY;
+```
+
+## Step 4: Create a Policy
+
+Illustrative policy using a transaction-scoped application identity setting:
+
+```sql
+CREATE POLICY project_user_policy
+ON projects
+FOR SELECT
+USING (
+    user_id = current_setting('app.user_id')::integer
+);
+```
+
+## Step 5: Set the Identity Context
+
+For demonstration purposes:
+
+```sql
+BEGIN;
+
+SET LOCAL app.user_id = '1';
+
+SELECT * FROM projects;
+
+COMMIT;
+```
+
+The query should return rows where:
+
+```sql
+user_id = 1
+```
+
+## Expected Result
+
+| project_id | project_name | user_id |
+|---|---|---|
+| 1 | Project Alpha | 1 |
+| 3 | Project Gamma | 1 |
+
+The policy filters the rows based on the identity context.
+
+### Important Security Considerations
+
+This example illustrates how a policy can use an application-provided context, but it is not automatically secure merely because RLS is enabled.
+
+- The application must establish the identity context securely.
+- Use transactions and transaction-scoped context such as `SET LOCAL` to reduce context leakage between pooled connections.
+- The application database role should not own the protected table if ownership would bypass the policy.
+- Avoid granting `BYPASSRLS`.
+- Consider `FORCE ROW LEVEL SECURITY` when appropriate.
+- Define policies for write operations as well as reads when required.
+- Do not trust a user-controlled identity value without a trusted backend authorization mechanism.
+
+---
+
+# 9. RBAC and RLS Together
+
+A secure application can use both.
+
+```text
+                 User Login
+                     |
+                     v
+               Authentication
+                     |
+                     v
+               Identify User
+                     |
+                     v
+               RBAC Permission
+                     |
+                     v
+              Action Authorized?
+                     |
+          -------------------------
+          |                       |
+         No                      Yes
+          |                       |
+          v                       v
+    403 Forbidden           Database Query
+                                  |
+                                  v
+                              RLS Policy
+                                  |
+                                  v
+                         Filter Allowed Rows
+                                  |
+                                  v
+                           Return Data
+```
+
+## Example
+
+A Manager wants to update a project.
+
+### RBAC
+
+Checks whether the Manager is allowed to update projects.
+
+### RLS
+
+Checks whether the Manager is allowed to access that particular project row.
+
+Both checks must pass.
+
+---
+
+# 10. RBAC vs RLS: Real Application Scenarios
+
+| Scenario | RBAC | RLS |
+|---|---|---|
+| Admin can delete projects | Yes | No, not its primary purpose |
+| Viewer cannot update projects | Yes | No, not its primary purpose |
+| Manager can see only IT projects | Not by itself | Yes |
+| User can see only assigned records | Not by itself | Yes |
+| User can access a specific action | Yes | Not by itself |
+| Department-specific data isolation | Role alone may not be sufficient | Yes, with appropriate policy |
+| Tenant-specific data isolation | Can grant permissions by role | Yes, with tenant-based policies |
+
+---
+
+# 11. Multi-Tenant Application Example
+
+Suppose we build a SaaS application used by three companies.
+
+| Company | Tenant ID |
+|---|---|
+| Company A | 1 |
+| Company B | 2 |
+| Company C | 3 |
+
+We have a table:
+
+| project_id | project_name | tenant_id |
+|---|---|---|
+| 101 | Project Alpha | 1 |
+| 102 | Project Beta | 2 |
+| 103 | Project Gamma | 3 |
+
+We apply an RLS policy based on `tenant_id`.
+
+Conceptually:
+
+```sql
+tenant_id = current_tenant_id
+```
+
+When a user from Company A queries the projects table, only Company A's projects should be returned.
+
+This is a common use case for RLS in multi-tenant SaaS applications.
+
+RBAC can separately determine whether that user is an Admin, Manager or Viewer within Company A.
+
+---
+
+# 12. Interview Questions
+
+## Q1. What is RBAC?
+
+RBAC stands for Role-Based Access Control. It assigns permissions to roles and roles to users, allowing us to control what actions users can perform.
+
+## Q2. What is RLS?
+
+RLS stands for Row-Level Security. It restricts which rows of a database table a user can access based on security policies.
+
+## Q3. What is the difference between RBAC and RLS?
+
+RBAC controls what actions a user can perform based on their role. RLS controls which specific records the user can access.
+
+## Q4. Can we use RBAC and RLS together?
+
+Yes. RBAC can determine whether a user can read, update or delete data, while RLS restricts which rows they can access.
+
+## Q5. Is RBAC enough for a multi-tenant application?
+
+Not necessarily. RBAC controls permissions, but it does not automatically isolate data between tenants. RLS or another robust tenant-isolation mechanism can enforce row-level data isolation.
+
+## Q6. Where should RBAC be implemented?
+
+RBAC can be implemented in the application layer using middleware, Guards, permission systems or in database-level permission structures, depending on the architecture.
+
+## Q7. Where should RLS be implemented?
+
+RLS is typically implemented at the database level through security policies that filter or restrict rows.
+
+## Q8. Can RLS restrict INSERT, UPDATE and DELETE?
+
+Yes. Policies can be defined for different operations, including SELECT, INSERT, UPDATE and DELETE, depending on the database's RLS implementation.
+
+## Q9. Can RLS be bypassed?
+
+Depending on the database, table ownership, privileged roles, policy configuration and permissions may bypass or alter enforcement. RLS must be configured carefully.
+
+## Q10. What is the difference between authentication and authorization?
+
+Authentication verifies who the user is.
+
+Authorization determines what the authenticated user is allowed to do or access.
+
+---
+
+# 13. Final Summary
+
+| Concept | Meaning |
+|---|---|
+| Authentication | Who are you? |
+| Authorization | What are you allowed to do? |
+| RBAC | What actions can your role perform? |
+| RLS | Which rows of data can you access? |
+| JWT | A token commonly used to carry identity and claims |
+| Guard | A NestJS mechanism for controlling request access |
+| Policy | A rule that defines allowed access |
+| Tenant Isolation | Separating data belonging to different tenants |
+
+## Remember
+
+**Authentication = Who are you?**
+
+**Authorization = What are you allowed to do?**
+
+**RBAC = What actions can you perform?**
+
+**RLS = Which records can you access?**
+
+RBAC and RLS can be used together to build a more secure application.
+
