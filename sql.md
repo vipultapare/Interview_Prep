@@ -2644,5 +2644,551 @@ It can be useful in specific integration or reporting scenarios, but it can intr
 > PostgreSQL FDW, or Foreign Data Wrapper, allows us to access external database tables as foreign tables in our local PostgreSQL database. We can query and join remote tables with local tables using SQL without necessarily copying the data. It is useful for reporting, database integration, and accessing external data, but we need to consider network latency, remote database load, and query performance.
 
 
+# SQL Query Optimization Techniques
+
+## 1. What is Query Optimization?
+
+Query optimization is the process of improving SQL queries so they execute efficiently.
+
+The goal is to reduce:
+
+- Query execution time
+- CPU usage
+- Memory consumption
+- Disk I/O
+- Unnecessary data retrieval
+- Database workload
+
+Query optimization doesn't mean simply writing fewer lines of SQL. It means reducing unnecessary work performed by the database.
+
+---
+
+## 2. Indexing
+
+Indexes help PostgreSQL find rows efficiently without necessarily scanning the entire table.
+
+### Example
+
+```sql
+SELECT *
+FROM employees
+WHERE email = 'vipul@example.com';
+```
+
+Create an index:
+
+```sql
+CREATE INDEX idx_employees_email
+ON employees(email);
+```
+
+### Indexes are commonly useful for:
+
+- WHERE conditions
+- JOIN conditions
+- ORDER BY
+- Certain GROUP BY operations
+
+### Important
+
+Indexes aren't always beneficial.
+
+They:
+
+- Consume disk space.
+- Increase INSERT overhead.
+- Increase UPDATE overhead.
+- Increase DELETE overhead.
+- Require maintenance.
+
+Create indexes based on actual query patterns.
+
+---
+
+## 3. Avoid SELECT *
+
+Instead of:
+
+```sql
+SELECT *
+FROM employees;
+```
+
+Prefer:
+
+```sql
+SELECT employee_id, employee_name, salary
+FROM employees;
+```
+
+Benefits:
+
+- Less data transfer.
+- Less memory consumption.
+- Less processing.
+- Potential for index-only scans.
+
+---
+
+## 4. Avoid Functions on Indexed Columns
+
+### Poor approach
+
+```sql
+SELECT *
+FROM orders
+WHERE DATE(order_date) = '2026-11-29';
+```
+
+### Better approach
+
+```sql
+SELECT *
+FROM orders
+WHERE order_date >= '2026-11-29 00:00:00'
+  AND order_date < '2026-11-30 00:00:00';
+```
+
+Applying functions to indexed columns can prevent the usual index access path from being used.
+
+Prefer index-friendly conditions when possible.
+
+This is known as writing SARGable conditions.
+
+---
+
+## 5. EXISTS vs IN
+
+### IN
+
+```sql
+SELECT *
+FROM customers
+WHERE customer_id IN (
+    SELECT customer_id
+    FROM orders
+);
+```
+
+### EXISTS
+
+```sql
+SELECT c.*
+FROM customers c
+WHERE EXISTS (
+    SELECT 1
+    FROM orders o
+    WHERE o.customer_id = c.customer_id
+);
+```
+
+EXISTS is useful when we only need to check whether matching records exist.
+
+However, IN and EXISTS may both be optimized efficiently by PostgreSQL. Always evaluate actual execution plans.
+
+---
+
+## 6. Avoid Unnecessary DISTINCT
+
+```sql
+SELECT DISTINCT department_id
+FROM employees;
+```
+
+DISTINCT removes duplicate rows and may require additional processing.
+
+Avoid using DISTINCT unnecessarily to fix duplicate rows caused by incorrect joins.
+
+---
+
+## 7. JOIN Optimization
+
+### Example
+
+```sql
+SELECT
+    c.customer_name,
+    o.order_id
+FROM customers c
+JOIN orders o
+    ON c.customer_id = o.customer_id;
+```
+
+Optimization considerations:
+
+- Use proper join conditions.
+- Avoid accidental Cartesian joins.
+- Index frequently used join columns where appropriate.
+- Fetch only required columns.
+- Filter data appropriately.
+- Analyze the execution plan.
+
+---
+
+## 8. Composite Indexes
+
+### Query
+
+```sql
+SELECT *
+FROM orders
+WHERE customer_id = 101
+AND status = 'COMPLETED';
+```
+
+### Index
+
+```sql
+CREATE INDEX idx_orders_customer_status
+ON orders(customer_id, status);
+```
+
+Composite indexes contain multiple columns.
+
+The order of columns matters.
+
+An index on `(customer_id, status)` is generally more useful for queries filtering by the leading column, such as `customer_id`, or by both columns, than for queries filtering only by `status`.
+
+Design composite indexes based on actual query patterns.
+
+---
+
+## 9. LIMIT
+
+```sql
+SELECT *
+FROM products
+ORDER BY created_at DESC
+LIMIT 20;
+```
+
+LIMIT restricts the number of returned rows.
+
+It is useful for:
+
+- Pagination
+- Dashboards
+- Latest records
+- Top-N queries
+
+An appropriate index can sometimes avoid unnecessary sorting or scanning.
+
+---
+
+## 10. OFFSET vs Keyset Pagination
+
+### OFFSET
+
+```sql
+SELECT *
+FROM products
+ORDER BY product_id
+LIMIT 20 OFFSET 100000;
+```
+
+Large offsets may require PostgreSQL to process and skip many rows.
+
+### Keyset Pagination
+
+```sql
+SELECT *
+FROM products
+WHERE product_id > 100000
+ORDER BY product_id
+LIMIT 20;
+```
+
+Keyset pagination uses the last retrieved value as the starting point for the next page.
+
+It is generally more efficient for deep pagination when the ordering key is suitable and indexed.
+
+---
+
+## 11. CTE Optimization
+
+### CTE
+
+```sql
+WITH completed_orders AS (
+    SELECT *
+    FROM orders
+    WHERE status = 'COMPLETED'
+)
+SELECT *
+FROM completed_orders;
+```
+
+CTEs help organize SQL queries.
+
+Modern PostgreSQL can inline many non-recursive, side-effect-free CTEs.
+
+### MATERIALIZED
+
+```sql
+WITH completed_orders AS MATERIALIZED (
+    SELECT *
+    FROM orders
+    WHERE status = 'COMPLETED'
+)
+SELECT *
+FROM completed_orders;
+```
+
+MATERIALIZED forces the CTE result to be materialized.
+
+### NOT MATERIALIZED
+
+```sql
+WITH completed_orders AS NOT MATERIALIZED (
+    SELECT *
+    FROM orders
+    WHERE status = 'COMPLETED'
+)
+SELECT *
+FROM completed_orders;
+```
+
+NOT MATERIALIZED allows the CTE to be folded into the surrounding query where possible.
+
+Use these options when you understand their impact on execution.
+
+---
+
+## 12. UNION vs UNION ALL
+
+### UNION
+
+```sql
+SELECT employee_id FROM employees_2025
+UNION
+SELECT employee_id FROM employees_2026;
+```
+
+UNION removes duplicates.
+
+### UNION ALL
+
+```sql
+SELECT employee_id FROM employees_2025
+UNION ALL
+SELECT employee_id FROM employees_2026;
+```
+
+UNION ALL does not remove duplicates.
+
+If duplicate removal isn't required, UNION ALL often performs better because it avoids the duplicate-removal step.
+
+---
+
+## 13. Aggregation Optimization
+
+```sql
+SELECT customer_id, SUM(amount)
+FROM orders
+WHERE order_date >= '2026-01-01'
+GROUP BY customer_id;
+```
+
+Best practices:
+
+- Filter before aggregating where logically valid.
+- Avoid unnecessary GROUP BY columns.
+- Avoid aggregating unnecessary data.
+- Consider materialized views or summary tables for repeated large aggregations.
+- Analyze execution plans.
+
+---
+
+## 14. Analyze and Maintain Statistics
+
+PostgreSQL uses table statistics to estimate the number of rows and choose an execution plan.
+
+```sql
+ANALYZE employees;
+```
+
+To update statistics across the database:
+
+```sql
+ANALYZE;
+```
+
+Routine maintenance:
+
+```sql
+VACUUM ANALYZE employees;
+```
+
+Autovacuum normally handles routine maintenance automatically.
+
+---
+
+## 15. EXPLAIN ANALYZE
+
+EXPLAIN ANALYZE is one of the most important SQL optimization tools.
+
+### Example
+
+```sql
+EXPLAIN ANALYZE
+SELECT *
+FROM orders
+WHERE customer_id = 101;
+```
+
+It provides information such as:
+
+- Execution plan.
+- Actual execution time.
+- Estimated rows.
+- Actual rows.
+- Scan types.
+- Join operations.
+- Sort operations.
+- Loop counts.
+
+### Common execution plan nodes
+
+| Node | Meaning |
+|---|---|
+| Seq Scan | Sequentially scans a table |
+| Index Scan | Uses an index to retrieve rows |
+| Index Only Scan | Uses index data where possible |
+| Bitmap Index Scan | Uses bitmap-based index access |
+| Nested Loop | Iterates through one input and searches another |
+| Hash Join | Uses a hash table for matching |
+| Merge Join | Joins sorted inputs |
+| Sort | Sorts rows |
+| HashAggregate | Aggregates using hashing |
+| GroupAggregate | Aggregates grouped sorted data |
+
+A sequential scan isn't always bad. PostgreSQL may choose it when it is cheaper.
+
+---
+
+## 16. N+1 Query Problem
+
+### Problem
+
+Fetching customers:
+
+```sql
+SELECT * FROM customers;
+```
+
+Then fetching orders individually for every customer can generate hundreds or thousands of database calls.
+
+### Better approach
+
+```sql
+SELECT *
+FROM orders
+WHERE customer_id IN (1, 2, 3, 4, 5);
+```
+
+Or use a JOIN:
+
+```sql
+SELECT
+    c.customer_id,
+    c.customer_name,
+    o.order_id
+FROM customers c
+LEFT JOIN orders o
+    ON c.customer_id = o.customer_id;
+```
+
+Reduce unnecessary application-to-database round trips.
+
+---
+
+## 17. Partitioning
+
+Partitioning divides a large logical table into smaller physical partitions.
+
+Example:
+
+```sql
+CREATE TABLE orders (
+    order_id BIGINT,
+    order_date DATE,
+    amount NUMERIC
+)
+PARTITION BY RANGE (order_date);
+```
+
+Partitions might be organized by year or month.
+
+Benefits in suitable workloads:
+
+- Partition pruning.
+- Easier maintenance.
+- Improved performance for queries filtering by partition keys.
+- Easier management of large datasets.
+
+Partitioning isn't necessary for every table.
+
+---
+
+## 18. Avoid Excessive Indexes
+
+Too many indexes can slow down:
+
+- INSERT
+- UPDATE
+- DELETE
+
+Indexes also consume storage and require maintenance.
+
+Create indexes according to actual workload patterns.
+
+---
+
+## 19. Query Optimization Workflow
+
+1. Identify the slow query.
+2. Run EXPLAIN ANALYZE.
+3. Check estimated rows versus actual rows.
+4. Identify scans and join strategies.
+5. Check whether indexes are appropriate.
+6. Check filters and join conditions.
+7. Remove unnecessary columns.
+8. Reduce unnecessary data processing.
+9. Rewrite the query if necessary.
+10. Test the changes.
+11. Compare execution plans and performance.
+
+---
+
+## 20. Interview Summary
+
+Query optimization involves improving database query performance by reducing unnecessary processing and data retrieval.
+
+Important techniques include:
+
+- Proper indexing.
+- Composite indexes.
+- Avoiding SELECT *.
+- Writing SARGable conditions.
+- Optimizing JOINs.
+- Using EXISTS where appropriate.
+- Avoiding unnecessary DISTINCT.
+- Using LIMIT.
+- Keyset pagination.
+- Understanding CTE materialization.
+- Using UNION ALL when duplicate removal isn't required.
+- Optimizing aggregations.
+- Maintaining statistics.
+- Using EXPLAIN ANALYZE.
+- Avoiding N+1 queries.
+- Partitioning large tables when appropriate.
+- Avoiding excessive indexes.
+
+The most important principle:
+
+**Never optimize based only on assumptions. Analyze the execution plan, make a change, and measure the result.**
+
+
+
 
 
