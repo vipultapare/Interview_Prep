@@ -1872,3 +1872,460 @@ If no matching department exists, department_name will be NULL and COALESCE repl
 These functions are commonly used in real-world SQL queries, backend APIs, dashboards, data processing, and interviews.
 
 
+# SQL Subqueries & Correlated Subqueries
+
+## 1. What is a Subquery?
+
+A subquery is a SQL query nested inside another SQL query.
+
+It is also known as:
+
+- Inner query
+- Nested query
+
+The query containing the subquery is called the outer query.
+
+### Syntax
+
+```sql
+SELECT column_name
+FROM table_name
+WHERE column_name = (
+    SELECT column_name
+    FROM another_table
+);
+```
+
+---
+
+# 2. Types of Subqueries
+
+## A. Scalar Subquery
+
+A scalar subquery returns a single value (one row and one column).
+
+### Example: Find employees earning more than the average salary.
+
+```sql
+SELECT name, salary
+FROM employees
+WHERE salary > (
+    SELECT AVG(salary)
+    FROM employees
+);
+```
+
+The inner query calculates the average salary.
+
+The outer query retrieves employees whose salary is greater than that average.
+
+### Common operators
+
+- =
+- >
+- <
+- >=
+- <=
+- <>
+
+---
+
+## B. Subquery using IN
+
+`IN` is used when a subquery returns multiple values.
+
+### Example: Find employees working in IT or HR.
+
+```sql
+SELECT name, department_id
+FROM employees
+WHERE department_id IN (
+    SELECT id
+    FROM departments
+    WHERE department_name IN ('IT', 'HR')
+);
+```
+
+The inner query returns department IDs.
+
+The outer query finds employees whose department ID matches any of those IDs.
+
+### Use cases
+
+- Matching multiple values.
+- Filtering based on another table.
+- Finding rows belonging to a specific group.
+
+---
+
+## C. Subquery using EXISTS
+
+`EXISTS` checks whether a subquery returns at least one row.
+
+### Example: Find departments having employees.
+
+```sql
+SELECT d.id, d.department_name
+FROM departments d
+WHERE EXISTS (
+    SELECT 1
+    FROM employees e
+    WHERE e.department_id = d.id
+);
+```
+
+If the subquery returns at least one matching row, EXISTS evaluates to TRUE.
+
+### Use cases
+
+- Checking whether related records exist.
+- Filtering rows based on relationships.
+- Avoiding unnecessary retrieval of related values.
+
+---
+
+## D. Subquery inside FROM
+
+A subquery inside FROM creates a derived table.
+
+### Example: Find departments with average salary greater than 60000.
+
+```sql
+SELECT *
+FROM (
+    SELECT
+        department_id,
+        AVG(salary) AS avg_salary
+    FROM employees
+    GROUP BY department_id
+) AS department_salary
+WHERE avg_salary > 60000;
+```
+
+The inner query calculates the average salary for each department.
+
+The outer query filters the calculated averages.
+
+### Use cases
+
+- Filtering aggregated results.
+- Creating temporary result sets.
+- Breaking complex queries into logical steps.
+
+---
+
+# 3. What is a Correlated Subquery?
+
+A correlated subquery is a subquery that references a column from the outer query.
+
+Unlike an independent subquery, it depends on the outer query's current row.
+
+### Example
+
+```sql
+SELECT
+    e.name,
+    e.salary,
+    e.department_id
+FROM employees e
+WHERE e.salary > (
+    SELECT AVG(e2.salary)
+    FROM employees e2
+    WHERE e2.department_id = e.department_id
+);
+```
+
+The inner query references:
+
+```sql
+e.department_id
+```
+
+This column belongs to the outer query.
+
+Therefore, the subquery is correlated.
+
+---
+
+# 4. Understanding Correlated Subqueries
+
+Suppose we have:
+
+| id | name | salary | department_id |
+|---|---|---:|---:|
+| 1 | Rahul | 50000 | 1 |
+| 2 | Amit | 70000 | 1 |
+| 3 | Priya | 60000 | 2 |
+| 4 | Sneha | 90000 | 2 |
+| 5 | Karan | 40000 | 3 |
+
+We want employees whose salaries are higher than their department's average salary.
+
+### Conceptual process
+
+1. Consider an employee from the outer query.
+2. Identify that employee's department.
+3. Calculate the average salary for that department.
+4. Compare the employee's salary against that average.
+5. Return the employee if the condition is true.
+
+### Result
+
+| name | salary | department_id |
+|---|---:|---:|
+| Amit | 70000 | 1 |
+| Sneha | 90000 | 2 |
+
+The database optimizer may optimize this execution, so the inner query is not necessarily physically executed once per outer row.
+
+---
+
+# 5. Real-world Correlated Subquery Examples
+
+## Example 1: Find the highest-paid employee in each department.
+
+```sql
+SELECT
+    e.name,
+    e.salary,
+    e.department_id
+FROM employees e
+WHERE e.salary = (
+    SELECT MAX(e2.salary)
+    FROM employees e2
+    WHERE e2.department_id = e.department_id
+);
+```
+
+This calculates the maximum salary for each employee's department.
+
+Employees matching the department's maximum salary are returned.
+
+---
+
+## Example 2: Find departments that have employees.
+
+```sql
+SELECT d.id, d.department_name
+FROM departments d
+WHERE EXISTS (
+    SELECT 1
+    FROM employees e
+    WHERE e.department_id = d.id
+);
+```
+
+---
+
+## Example 3: Find departments with no employees.
+
+```sql
+SELECT d.id, d.department_name
+FROM departments d
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM employees e
+    WHERE e.department_id = d.id
+);
+```
+
+NOT EXISTS returns departments for which no matching employee exists.
+
+---
+
+## Example 4: Find employees earning more than their department's average salary.
+
+```sql
+SELECT e.name, e.salary, e.department_id
+FROM employees e
+WHERE e.salary > (
+    SELECT AVG(e2.salary)
+    FROM employees e2
+    WHERE e2.department_id = e.department_id
+);
+```
+
+---
+
+# 6. Subquery vs Correlated Subquery
+
+| Feature | Subquery | Correlated Subquery |
+|---|---|---|
+| Definition | Query inside another query | Query dependent on outer query |
+| Outer column reference | Not required | Required |
+| Independent execution | Can often be evaluated independently | Conceptually depends on outer row |
+| Example | Global average salary | Department-specific average salary |
+| Complexity | Often simpler | Often more complex |
+
+---
+
+# 7. Subquery vs JOIN vs Window Function
+
+### Correlated subquery
+
+```sql
+SELECT e.name, e.salary, e.department_id
+FROM employees e
+WHERE e.salary > (
+    SELECT AVG(e2.salary)
+    FROM employees e2
+    WHERE e2.department_id = e.department_id
+);
+```
+
+### JOIN
+
+```sql
+SELECT
+    e.name,
+    e.salary,
+    e.department_id
+FROM employees e
+JOIN (
+    SELECT
+        department_id,
+        AVG(salary) AS avg_salary
+    FROM employees
+    GROUP BY department_id
+) d
+    ON d.department_id = e.department_id
+WHERE e.salary > d.avg_salary;
+```
+
+### Window function
+
+```sql
+SELECT name, salary, department_id
+FROM (
+    SELECT
+        name,
+        salary,
+        department_id,
+        AVG(salary) OVER (PARTITION BY department_id) AS avg_salary
+    FROM employees
+) t
+WHERE salary > avg_salary;
+```
+
+| Approach | Use |
+|---|---|
+| Correlated subquery | Row-specific comparison |
+| JOIN | Combining tables and derived results |
+| Window function | Group calculations while preserving rows |
+
+---
+
+# 8. Common Mistakes
+
+## Mistake 1: Scalar subquery returning multiple rows
+
+```sql
+SELECT *
+FROM employees
+WHERE salary = (
+    SELECT salary
+    FROM employees
+    WHERE department_id = 1
+);
+```
+
+This may fail because the subquery can return multiple rows.
+
+Use IN when multiple values are expected:
+
+```sql
+SELECT *
+FROM employees
+WHERE salary IN (
+    SELECT salary
+    FROM employees
+    WHERE department_id = 1
+);
+```
+
+## Mistake 2: NOT IN with NULL
+
+If a subquery used with NOT IN returns NULL, the result may be unexpected.
+
+Consider NOT EXISTS as an alternative.
+
+## Mistake 3: Assuming correlated subqueries are always slow
+
+Correlated subqueries can be optimized by the database engine.
+
+Always evaluate the execution plan and actual performance.
+
+---
+
+# 9. Interview Questions
+
+### Q1. What is a subquery?
+
+A subquery is a query nested inside another SQL query. It is used to retrieve or calculate information that the outer query uses.
+
+### Q2. What is a correlated subquery?
+
+A correlated subquery references a column from the outer query. Its result depends on the outer query's row.
+
+### Q3. What is the difference between a subquery and a correlated subquery?
+
+A regular subquery can often be evaluated independently, while a correlated subquery depends on a value from the outer query.
+
+### Q4. What is EXISTS?
+
+EXISTS checks whether the subquery returns at least one row.
+
+### Q5. What is NOT EXISTS?
+
+NOT EXISTS checks whether the subquery returns no matching rows.
+
+### Q6. What is a scalar subquery?
+
+A scalar subquery returns a single value, one row and one column.
+
+### Q7. Can subqueries be used in the FROM clause?
+
+Yes. They can be used as derived tables.
+
+### Q8. Are correlated subqueries slow?
+
+Not always. The query optimizer may transform and optimize them. Performance depends on the query, indexes, data size, database engine, and execution plan.
+
+### Q9. When should you use a correlated subquery?
+
+When a condition or calculation needs to be evaluated relative to a row from the outer query, such as comparing an employee's salary to their department's average salary.
+
+### Q10. Can correlated subqueries be replaced with joins?
+
+Many correlated subqueries can be rewritten using JOINs, aggregation, or window functions, but the best approach depends on the requirement and execution plan.
+
+---
+
+# 10. Quick Revision
+
+| Concept | Meaning |
+|---|---|
+| Subquery | Query inside another query |
+| Inner query | Query inside the outer query |
+| Outer query | Query that uses the inner query's result |
+| Scalar subquery | Returns one value |
+| IN subquery | Checks against multiple possible values |
+| EXISTS | Checks whether rows exist |
+| NOT EXISTS | Checks whether rows do not exist |
+| Derived table | Subquery inside FROM |
+| Correlated subquery | Inner query references the outer query |
+| JOIN | Combines rows from multiple tables |
+| Window function | Calculates across a group without collapsing rows |
+
+## Remember
+
+- Subquery = Query inside query.
+- Correlated subquery = Inner query depends on outer query.
+- IN = Match against a list.
+- EXISTS = Check whether matching records exist.
+- NOT EXISTS = Check whether matching records don't exist.
+- Scalar subquery = One value.
+- Derived table = Subquery in FROM.
+
+
+
