@@ -1351,3 +1351,399 @@ Authorization determines what the authenticated user is allowed to do or access.
 
 RBAC and RLS can be used together to build a more secure application.
 
+# SSO, OAuth 2.0, JWT & OpenID Connect (OIDC)
+
+## 1. What is SSO?
+
+**SSO (Single Sign-On)** allows a user to authenticate once and access multiple applications without repeatedly entering credentials.
+
+### Example
+
+Suppose a company uses:
+
+- Microsoft Teams
+- Databricks
+- Jira
+- Internal Web Application
+
+Instead of logging into each application separately, the user authenticates through a centralized Identity Provider (IdP), such as Microsoft Entra ID.
+
+After authentication, other applications configured with the same Identity Provider can leverage the existing login session.
+
+### Benefits of SSO
+
+- Single authentication experience.
+- Centralized identity management.
+- Better user experience.
+- Centralized security and access policies.
+- Easier account management.
+
+---
+
+## 2. What is OAuth 2.0?
+
+**OAuth stands for Open Authorization.**
+
+OAuth 2.0 is an authorization framework that allows applications to obtain limited access to protected resources without directly sharing the user's password.
+
+### Example
+
+Suppose an application wants to access files from Google Drive.
+
+Instead of sharing your Google password with the application:
+
+1. The application redirects you to Google.
+2. Google asks you to authenticate and grant permission.
+3. Google issues an access token through the appropriate OAuth flow.
+4. The application uses the access token to access permitted resources.
+
+### Why OAuth?
+
+OAuth allows:
+
+- Delegated access.
+- Permission-based access.
+- Limited scopes.
+- Token-based access.
+- Access without sharing user credentials directly.
+
+---
+
+## 3. What is JWT?
+
+**JWT stands for JSON Web Token.**
+
+JWT is a compact format used to represent information as claims in a token.
+
+A JWT commonly consists of three parts:
+
+1. Header
+2. Payload
+3. Signature
+
+### JWT Structure
+
+```text
+Header.Payload.Signature
+```
+
+### Example JWT Payload
+
+```json
+{
+  "sub": "12345",
+  "name": "Vipul",
+  "role": "admin",
+  "exp": 1790000000
+}
+```
+
+### JWT Parts
+
+#### Header
+
+Contains information about the token type and signing algorithm.
+
+#### Payload
+
+Contains claims such as:
+
+- User ID
+- Username
+- Role
+- Issuer
+- Expiration time
+
+#### Signature
+
+Used to verify the token's integrity and authenticity.
+
+### Important
+
+JWT payloads are generally encoded, not encrypted.
+
+Do not store passwords or sensitive secrets in JWT payloads.
+
+---
+
+## 4. What is OpenID Connect (OIDC)?
+
+**OIDC stands for OpenID Connect.**
+
+OIDC is an identity layer built on top of OAuth 2.0.
+
+OAuth primarily provides authorization capabilities. OIDC adds a standardized mechanism for authentication and communicating information about the authenticated user.
+
+### Example
+
+When you click:
+
+**Login with Microsoft**
+
+Your application uses an OIDC-based authentication flow.
+
+Microsoft authenticates the user and can issue an ID token containing identity-related claims.
+
+### OIDC is used for:
+
+- User authentication.
+- Identity verification.
+- Single Sign-On.
+- Obtaining standardized identity information.
+
+---
+
+## 5. OAuth vs JWT vs OIDC vs SSO
+
+| Technology | Full Form | Purpose |
+|---|---|---|
+| SSO | Single Sign-On | One login experience across multiple applications |
+| OAuth | Open Authorization | Authorization framework for accessing protected resources |
+| JWT | JSON Web Token | Token format for representing claims |
+| OIDC | OpenID Connect | Authentication and identity layer built on OAuth 2.0 |
+
+### Remember
+
+- SSO = Login once, access multiple applications.
+- OAuth = Permission to access resources.
+- OIDC = Verify user identity.
+- JWT = Format of a token.
+
+---
+
+## 6. How SSO works
+
+Suppose a user accesses an application.
+
+### Step 1: User opens the application
+
+The user opens the React application.
+
+The application checks whether the user has an authenticated session.
+
+### Step 2: Redirect to Identity Provider
+
+If the user is not authenticated, the application redirects the user to the Identity Provider.
+
+Example:
+
+Microsoft Entra ID.
+
+### Step 3: User authentication
+
+Microsoft verifies the user's identity.
+
+This may involve:
+
+- Username and password.
+- MFA.
+- Conditional Access policies.
+- Existing login session.
+
+### Step 4: Token issuance
+
+Depending on the flow, Microsoft issues tokens.
+
+These may include:
+
+- ID Token.
+- Access Token.
+
+### Step 5: Application processes the authentication result
+
+The application establishes its authenticated session and handles tokens according to its architecture.
+
+### Step 6: Access protected resources
+
+The application can use the appropriate access token to request protected APIs.
+
+---
+
+## 7. What is an ID Token?
+
+An ID Token is issued through OpenID Connect.
+
+It provides information about the authentication of the user to the client application.
+
+It can contain claims such as:
+
+- User identifier.
+- Issuer.
+- Audience.
+- Authentication time.
+- Expiration.
+- Other identity claims.
+
+### Purpose
+
+It helps the client application understand who authenticated.
+
+---
+
+## 8. What is an Access Token?
+
+An Access Token is used to access a protected resource.
+
+For example:
+
+```http
+GET /api/profile
+Authorization: Bearer ACCESS_TOKEN
+```
+
+The API validates the access token and checks the relevant authorization rules.
+
+### Purpose
+
+It grants access to a protected API or resource, subject to permissions and validation.
+
+---
+
+## 9. ID Token vs Access Token
+
+| ID Token | Access Token |
+|---|---|
+| Used to communicate authentication information to the client | Used to access protected resources |
+| Associated with OIDC | Associated with OAuth |
+| Intended for the client application | Intended for the resource/API |
+| Helps identify the authenticated user | Grants access according to permissions/scopes |
+
+**Do not use an ID token as an API access token.**
+
+---
+
+## 10. How React + NestJS + Microsoft Entra ID works
+
+```text
+                USER
+                 |
+                 v
+         React Application
+                 |
+                 v
+       Microsoft Entra ID
+          (Identity Provider)
+                 |
+                 v
+      Authentication / Consent
+                 |
+                 v
+          Tokens Issued
+                 |
+                 v
+          React / Backend
+                 |
+                 v
+           NestJS Backend
+                 |
+                 v
+       Token Validation & Authorization
+                 |
+                 v
+          Database / APIs
+```
+
+### Flow
+
+1. User clicks Login with Microsoft.
+2. React redirects the user to Microsoft Entra ID.
+3. Microsoft authenticates the user.
+4. Microsoft returns an authorization response.
+5. The application processes the response and obtains tokens through the configured flow.
+6. The backend validates the access token when accessing protected APIs.
+7. The backend checks authorization.
+8. The backend fetches data.
+9. The backend returns the response to React.
+
+---
+
+## 11. What is an Identity Provider (IdP)?
+
+An Identity Provider is a system responsible for authenticating users and providing identity information.
+
+Examples:
+
+- Microsoft Entra ID.
+- Google Identity.
+- Okta.
+- Keycloak.
+
+### Responsibilities
+
+- Authenticate users.
+- Manage identities.
+- Issue tokens.
+- Apply security policies.
+- Support federated authentication.
+
+---
+
+## 12. Can SSO use something other than OAuth/OIDC?
+
+Yes.
+
+SSO can be implemented using different protocols, including:
+
+- SAML 2.0.
+- OpenID Connect.
+- Kerberos.
+
+SSO is a capability or user experience, not a single protocol.
+
+---
+
+## 13. Interview Questions
+
+### Q1. What is SSO?
+
+SSO is a mechanism that allows users to authenticate once through a centralized Identity Provider and access multiple applications without repeatedly logging in.
+
+### Q2. What is OAuth?
+
+OAuth 2.0 is an authorization framework that allows applications to obtain access to protected resources through tokens instead of directly sharing user credentials.
+
+### Q3. What is JWT?
+
+JWT is a compact token format used to represent claims. It typically consists of a header, payload and signature.
+
+### Q4. What is OIDC?
+
+OIDC is an identity layer built on OAuth 2.0 that provides standardized user authentication and identity information.
+
+### Q5. What is the difference between OAuth and OIDC?
+
+OAuth primarily handles authorization, while OIDC adds standardized authentication and identity capabilities on top of OAuth.
+
+### Q6. What is the difference between ID Token and Access Token?
+
+An ID Token communicates information about the authenticated user to the client. An Access Token is used to access protected resources.
+
+### Q7. Is JWT mandatory in OAuth?
+
+No. OAuth does not require access tokens to be JWTs. Access tokens may use other formats.
+
+### Q8. Is SSO a protocol?
+
+No. SSO is a capability or authentication experience that can be implemented using protocols such as SAML or OIDC.
+
+### Q9. Can SSO use SAML?
+
+Yes. SAML is widely used for enterprise Single Sign-On.
+
+### Q10. Why do we use an Identity Provider?
+
+An Identity Provider centralizes user authentication, identity management and security policies, allowing applications to rely on a trusted identity system.
+
+---
+
+## 14. One-Line Revision
+
+- **SSO:** Authenticate once and access multiple applications.
+- **OAuth:** Authorization framework.
+- **OIDC:** Authentication and identity layer on OAuth 2.0.
+- **JWT:** Token format.
+- **ID Token:** Information about the authentication of a user.
+- **Access Token:** Token used to access protected resources.
+- **IdP:** System responsible for authentication and identity.
+
+
