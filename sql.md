@@ -2327,5 +2327,322 @@ Many correlated subqueries can be rewritten using JOINs, aggregation, or window 
 - Scalar subquery = One value.
 - Derived table = Subquery in FROM.
 
+# PostgreSQL FDW (Foreign Data Wrapper)
+
+## 1. What is PostgreSQL FDW?
+
+**FDW (Foreign Data Wrapper)** is a PostgreSQL feature that allows us to access data stored in an external database or data source using SQL, as if that data were available in our own database.
+
+FDW acts as a bridge between PostgreSQL and an external data source.
+
+Instead of copying remote data into our database, we can access it through Foreign Tables.
+
+### Simple Example
+
+Suppose we have two PostgreSQL databases:
+
+**Database A (Application Database)**
+- `projects`
+- `clients`
+
+**Database B (HR Database)**
+- `employees`
+- `departments`
+
+If we want to fetch project information along with employee details, FDW allows us to query data from both databases using a single SQL query.
+
+---
+
+## 2. Why do we use FDW?
+
+Without FDW, we might need to:
+
+- Create an API in the remote application.
+- Call the API from our backend.
+- Transfer data between databases manually.
+- Maintain duplicate copies of data.
+
+With FDW, we can access remote tables directly through SQL.
+
+### Use Cases
+
+- Accessing data from another PostgreSQL database.
+- Reporting across multiple databases.
+- Integrating data from different systems.
+- Joining local and remote tables.
+- Avoiding unnecessary data duplication.
+
+---
+
+## 3. How FDW Works
+
+The flow is:
+
+1. Local PostgreSQL receives the SQL query.
+2. PostgreSQL identifies the foreign table.
+3. FDW communicates with the remote database.
+4. The remote database processes the request.
+5. Results are returned to the local PostgreSQL database.
+
+The remote data is not normally copied into the local database simply by creating a foreign table.
+
+---
+
+## 4. PostgreSQL FDW Setup
+
+We will connect:
+
+| | Local Database | Remote Database |
+|---|---|---|
+| Host | localhost | 192.168.1.100 |
+| Database | app_db | hr_db |
+| Table | projects | employees |
+
+### Step 1: Enable the FDW Extension
+
+```sql
+CREATE EXTENSION IF NOT EXISTS postgres_fdw;
+```
+
+This enables the PostgreSQL Foreign Data Wrapper functionality.
+
+### Step 2: Create a Foreign Server
+
+```sql
+CREATE SERVER hr_server
+FOREIGN DATA WRAPPER postgres_fdw
+OPTIONS (
+    host '192.168.1.100',
+    port '5432',
+    dbname 'hr_db'
+);
+```
+
+A Foreign Server defines the connection information for the remote database.
+
+### Step 3: Create User Mapping
+
+```sql
+CREATE USER MAPPING FOR postgres
+SERVER hr_server
+OPTIONS (
+    user 'hr_user',
+    password 'your_password'
+);
+```
+
+A User Mapping defines which remote credentials PostgreSQL should use to connect to the external database.
+
+### Step 4: Import Foreign Tables
+
+```sql
+IMPORT FOREIGN SCHEMA public
+FROM SERVER hr_server
+INTO public;
+```
+
+This imports foreign table definitions from the remote database schema.
+
+We can also import only selected tables:
+
+```sql
+IMPORT FOREIGN SCHEMA public
+LIMIT TO (employees, departments)
+FROM SERVER hr_server
+INTO public;
+```
+
+### Step 5: Query the Foreign Table
+
+```sql
+SELECT *
+FROM employees;
+```
+
+PostgreSQL accesses the remote table through the FDW.
+
+---
+
+## 5. Joining Local and Foreign Tables
+
+Suppose:
+
+- `projects` is a local table.
+- `employees` is a foreign table.
+
+We can join both tables:
+
+```sql
+SELECT
+    p.project_name,
+    e.employee_name
+FROM projects p
+JOIN employees e
+    ON p.employee_id = e.employee_id;
+```
+
+We can use:
+
+- INNER JOIN
+- LEFT JOIN
+- RIGHT JOIN
+- Other SQL operations supported by PostgreSQL and the FDW
+
+---
+
+## 6. Local Table vs Foreign Table
+
+| Feature | Local Table | Foreign Table |
+|---|---|---|
+| Data stored locally | Yes | No, normally |
+| Data stored remotely | No | Yes, in the external source |
+| Query using SQL | Yes | Yes |
+| Join with local tables | Yes | Yes |
+| Data automatically copied | No | No |
+| Remote database connection | Not required | Required when accessing remote data |
+
+---
+
+## 7. FDW vs API vs Replication
+
+| Feature | FDW | API | Replication |
+|---|---|---|---|
+| Access remote data | SQL-based | HTTP/API-based | Local copied data |
+| Data copied | Normally no | Depends | Yes |
+| SQL joins across sources | Supported | Application-managed | Supported after replication |
+| Remote data access | Query time | API request time | Depends on synchronization |
+| Main purpose | Database integration | Application integration | Data synchronization |
+
+---
+
+## 8. FDW vs dblink
+
+Both `dblink` and `postgres_fdw` allow PostgreSQL to access data from remote PostgreSQL databases.
+
+### dblink
+
+- Uses explicit remote SQL queries.
+- Less transparent integration.
+- Requires manually managing query calls.
+
+### postgres_fdw
+
+- Provides foreign tables.
+- Allows remote tables to be queried more naturally.
+- Integrates with PostgreSQL query planning.
+- Generally preferred for foreign-table-based integration.
+
+---
+
+## 9. Performance Considerations
+
+FDW does not mean every query will be fast.
+
+Performance depends on:
+
+- Network latency.
+- Remote database performance.
+- Amount of data retrieved.
+- Query complexity.
+- Whether query conditions can be pushed down to the remote server.
+- Remote indexes.
+- Join strategy.
+
+### Good Practice
+
+Filter remote data whenever possible.
+
+Instead of:
+
+```sql
+SELECT *
+FROM employees;
+```
+
+Prefer:
+
+```sql
+SELECT *
+FROM employees
+WHERE department_id = 10;
+```
+
+The PostgreSQL planner may push suitable filters to the remote database, reducing the amount of data transferred.
+
+---
+
+## 10. When Should We Use FDW?
+
+Use FDW when:
+
+- We need to access data from another PostgreSQL database.
+- We need SQL-based integration between databases.
+- We want to query remote data without building an API for every query.
+- We need reporting across different databases.
+- We want to avoid maintaining unnecessary duplicate data.
+
+Avoid relying on FDW as the primary solution when:
+
+- The query requires huge amounts of remote data frequently.
+- Network latency is significant.
+- The workload requires extremely low latency.
+- A dedicated data warehouse or replication architecture is more suitable.
+- The remote database cannot reliably handle the additional query load.
+
+---
+
+## 11. Interview Questions
+
+### Q1. What is PostgreSQL FDW?
+
+FDW stands for Foreign Data Wrapper. It allows PostgreSQL to access external data sources through foreign tables and query them using SQL.
+
+### Q2. Does FDW copy the remote data?
+
+No. Creating a foreign table does not normally copy the remote data. It provides a way to access the data from its source.
+
+### Q3. Can we join local and foreign tables?
+
+Yes. PostgreSQL allows us to join local tables and foreign tables using SQL JOIN operations.
+
+### Q4. What is a Foreign Server?
+
+A Foreign Server is a PostgreSQL object that defines the connection information for an external data source.
+
+### Q5. What is User Mapping?
+
+User Mapping specifies the credentials or user identity used when accessing the remote data source.
+
+### Q6. What is `postgres_fdw`?
+
+`postgres_fdw` is a PostgreSQL extension that allows us to access tables stored in external PostgreSQL servers.
+
+### Q7. What is the difference between FDW and replication?
+
+FDW accesses data from the remote source when queries are executed, while replication maintains copies of data in another database or system.
+
+### Q8. Can we INSERT, UPDATE, and DELETE using FDW?
+
+Yes, `postgres_fdw` supports operations such as INSERT, UPDATE, and DELETE, provided the remote user has the required permissions and the operation is supported.
+
+### Q9. What are the disadvantages of FDW?
+
+- Network dependency.
+- Remote database dependency.
+- Query performance can be affected by latency.
+- Complex queries may transfer large amounts of data.
+- Remote database load can increase.
+
+### Q10. Is FDW suitable for microservices?
+
+It can be useful in specific integration or reporting scenarios, but it can introduce database coupling between services. In a microservices architecture, APIs, events, or data replication may be preferable when services need to remain independently managed.
+
+---
+
+## 12. Interview Summary
+
+> PostgreSQL FDW, or Foreign Data Wrapper, allows us to access external database tables as foreign tables in our local PostgreSQL database. We can query and join remote tables with local tables using SQL without necessarily copying the data. It is useful for reporting, database integration, and accessing external data, but we need to consider network latency, remote database load, and query performance.
+
+
 
 
