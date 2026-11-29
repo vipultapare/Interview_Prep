@@ -1543,4 +1543,332 @@ FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT → OFF
 - JOINs with multiple tables
 - Indexes on JOIN columns
 
+# SQL NULL Handling: COALESCE, NULLIF & ISNULL
+
+## 1. Understanding NULL
+
+`NULL` represents a missing, unknown, or unavailable value in a database.
+
+It is different from:
+
+- `0` – a numeric value
+- `''` – an empty string
+- `'NULL'` – a string containing the word NULL
+
+Example:
+
+| employee_name | salary |
+|---|---:|
+| Rahul | 50000 |
+| Amit | NULL |
+| Priya | 0 |
+
+Here:
+- Rahul has a salary of 50000.
+- Amit's salary is unknown or missing.
+- Priya's salary is explicitly 0.
+
+---
+
+# 2. COALESCE()
+
+## Definition
+
+`COALESCE()` returns the first non-NULL value from a list of expressions.
+
+## Syntax
+
+```sql
+COALESCE(value1, value2, value3, ...)
+```
+
+## Example
+
+```sql
+SELECT COALESCE(NULL, NULL, 100, 200);
+```
+
+Output:
+
+```text
+100
+```
+
+It checks values from left to right and returns the first value that is not NULL.
+
+## Example: Replacing NULL with 0
+
+```sql
+SELECT
+    employee_name,
+    COALESCE(salary, 0) AS salary
+FROM employees;
+```
+
+If salary is NULL, it returns 0.
+
+## Example: Multiple fallback values
+
+```sql
+SELECT
+    employee_name,
+    COALESCE(phone, alternate_phone, emergency_phone, 'Not Available') AS contact
+FROM employees;
+```
+
+It checks:
+
+1. Primary phone
+2. Alternate phone
+3. Emergency phone
+4. Default text
+
+It returns the first available value.
+
+## Common Use Cases
+
+- Replacing NULL with default values.
+- Handling missing data after LEFT JOIN.
+- Providing fallback values.
+- Handling data in reporting and dashboards.
+- Selecting values from multiple columns.
+
+---
+
+# 3. NULLIF()
+
+## Definition
+
+`NULLIF()` compares two expressions.
+
+If both expressions are equal, it returns NULL.
+
+If they are different, it returns the first expression.
+
+## Syntax
+
+```sql
+NULLIF(expression1, expression2)
+```
+
+## Examples
+
+```sql
+SELECT NULLIF(10, 10);
+```
+
+Output:
+
+```text
+NULL
+```
+
+```sql
+SELECT NULLIF(10, 20);
+```
+
+Output:
+
+```text
+10
+```
+
+| Expression | Output |
+|---|---|
+| NULLIF(10, 10) | NULL |
+| NULLIF(10, 20) | 10 |
+| NULLIF(0, 0) | NULL |
+| NULLIF('A', 'A') | NULL |
+| NULLIF('A', 'B') | A |
+
+## Use Case: Preventing division by zero
+
+Without NULLIF:
+
+```sql
+SELECT current_sales / previous_sales
+FROM sales;
+```
+
+If previous_sales is 0, a division-by-zero error may occur.
+
+Using NULLIF:
+
+```sql
+SELECT
+    current_sales / NULLIF(previous_sales, 0) AS growth
+FROM sales;
+```
+
+When previous_sales is 0:
+
+```sql
+NULLIF(0, 0)
+```
+
+Returns NULL.
+
+The calculation becomes division by NULL instead of division by zero.
+
+## Common Use Cases
+
+- Preventing division-by-zero errors.
+- Converting zero into NULL.
+- Removing unwanted values from calculations.
+- Comparing values and returning NULL when they match.
+
+---
+
+# 4. ISNULL()
+
+## Definition
+
+In SQL Server, `ISNULL()` replaces a NULL value with a specified replacement value.
+
+## Syntax
+
+```sql
+ISNULL(expression, replacement_value)
+```
+
+## Example
+
+```sql
+SELECT ISNULL(NULL, 100);
+```
+
+Output:
+
+```text
+100
+```
+
+## Example: Salary
+
+```sql
+SELECT
+    employee_name,
+    ISNULL(salary, 0) AS salary
+FROM employees;
+```
+
+If salary is NULL, it returns 0.
+
+| employee_name | salary |
+|---|---:|
+| Rahul | 50000 |
+| Amit | 0 |
+| Priya | 45000 |
+
+## Common Use Cases
+
+- Replacing NULL values.
+- Providing default values.
+- Handling missing values in SQL Server queries.
+- Formatting data for reports.
+
+**Note:** `ISNULL()` behaves differently across database systems. In SQL Server, it takes two arguments for replacement. In MySQL, `ISNULL(expression)` checks whether an expression is NULL and returns a boolean result. In PostgreSQL, use COALESCE for NULL replacement.
+
+---
+
+# 5. Difference Between COALESCE, NULLIF, and ISNULL
+
+| Function | Purpose | Example | Output |
+|---|---|---|---|
+| COALESCE | Returns the first non-NULL value | COALESCE(NULL, 10, 20) | 10 |
+| NULLIF | Returns NULL if two values are equal | NULLIF(10, 10) | NULL |
+| ISNULL (SQL Server) | Replaces NULL with a specified value | ISNULL(NULL, 10) | 10 |
+
+## Remember
+
+- COALESCE = First non-NULL value.
+- NULLIF = NULL if values are equal.
+- ISNULL = Replace NULL (SQL Server).
+
+---
+
+# 6. Combining COALESCE and NULLIF
+
+These functions can be used together.
+
+```sql
+SELECT
+    COALESCE(NULLIF(amount, 0), 100) AS final_amount
+FROM payments;
+```
+
+How it works:
+
+1. NULLIF(amount, 0) converts amount to NULL if amount is 0.
+2. COALESCE checks the resulting value.
+3. If it is NULL, COALESCE returns 100.
+4. Otherwise, it returns the original amount.
+
+| amount | NULLIF(amount, 0) | Final result |
+|---:|---:|---:|
+| 500 | 500 | 500 |
+| 0 | NULL | 100 |
+| NULL | NULL | 100 |
+
+---
+
+# 7. Interview Questions
+
+## Q1. What is COALESCE?
+
+COALESCE returns the first non-NULL value from a list of expressions. It is used for handling NULL values and providing fallback values.
+
+## Q2. What is NULLIF?
+
+NULLIF compares two expressions. If both are equal, it returns NULL. Otherwise, it returns the first expression.
+
+## Q3. How can NULLIF prevent division by zero?
+
+NULLIF converts a denominator of zero into NULL. Dividing by NULL avoids the division-by-zero error.
+
+```sql
+SELECT amount / NULLIF(quantity, 0)
+FROM sales;
+```
+
+## Q4. What is ISNULL?
+
+In SQL Server, ISNULL replaces a NULL value with a specified replacement value.
+
+## Q5. What is the difference between COALESCE and ISNULL?
+
+COALESCE can accept multiple expressions and returns the first non-NULL value. SQL Server ISNULL accepts two arguments and replaces NULL with the second argument.
+
+COALESCE is also supported across several SQL database systems, although behavior and typing rules can differ.
+
+## Q6. Can COALESCE replace NULL after a LEFT JOIN?
+
+Yes.
+
+```sql
+SELECT
+    e.employee_name,
+    COALESCE(d.department_name, 'Not Assigned') AS department
+FROM employees e
+LEFT JOIN departments d
+    ON e.department_id = d.id;
+```
+
+If no matching department exists, department_name will be NULL and COALESCE replaces it with 'Not Assigned'.
+
+---
+
+# 8. Quick Revision
+
+| Function | Remember |
+|---|---|
+| COALESCE | First non-NULL value |
+| NULLIF | NULL when both values are equal |
+| ISNULL | Replace NULL (SQL Server) |
+| NULL | Missing or unknown value |
+| LEFT JOIN | Can produce NULL for unmatched rows |
+| NULLIF(x, 0) | Useful for preventing division by zero |
+
+These functions are commonly used in real-world SQL queries, backend APIs, dashboards, data processing, and interviews.
+
 
