@@ -3204,3 +3204,895 @@ In NestJS, I can use `@nestjs/throttler` and route-level `@Throttle()` decorator
 17. System Design: E-commerce Application
 
 
+# Rate Limiting Algorithms
+
+## 1. What is Rate Limiting?
+
+Rate limiting is a technique used to control how many requests a user, IP address, client, or application can make to an API within a specific period of time.
+
+For example:
+
+- A user can make 100 API requests per minute.
+- If the user makes request number 101 within that minute, the server rejects it.
+- The server may return HTTP `429 Too Many Requests`.
+
+### Why do we need Rate Limiting?
+
+- Protect APIs from excessive requests.
+- Prevent API abuse.
+- Protect databases and backend services from overload.
+- Prevent brute-force login attempts.
+- Control API usage fairly among users.
+- Reduce resource consumption.
+
+---
+
+## 2. What is a Rate Limiting Algorithm?
+
+A rate limiting algorithm defines how the system tracks, counts, allows, delays, or rejects incoming requests.
+
+Different algorithms handle requests differently.
+
+The five commonly discussed algorithms are:
+
+1. Fixed Window Counter
+2. Sliding Window Log
+3. Sliding Window Counter
+4. Token Bucket
+5. Leaky Bucket
+
+---
+
+# 3. Fixed Window Counter
+
+## What is Fixed Window?
+
+Fixed Window is the simplest rate-limiting algorithm.
+
+It divides time into fixed intervals and maintains a counter for each user during that interval.
+
+For example:
+
+- Limit: 5 requests
+- Window: 1 minute
+- Counter resets every minute.
+
+## How does it work?
+
+1. A user sends a request.
+2. The system checks the current counter.
+3. If the counter is below the limit, the request is allowed.
+4. The counter increases by 1.
+5. If the counter reaches the limit, additional requests are rejected.
+6. The counter resets when the next window begins.
+
+## Example
+
+Limit: 5 requests per minute.
+
+| Request | Result |
+|---|---|
+| Request 1 | Allowed |
+| Request 2 | Allowed |
+| Request 3 | Allowed |
+| Request 4 | Allowed |
+| Request 5 | Allowed |
+| Request 6 | Rejected |
+
+At the beginning of the next minute, the counter resets.
+
+## Boundary Problem
+
+Suppose the limit is 5 requests per minute.
+
+The user sends:
+
+- 5 requests at 10:00:59.
+- 5 requests at 10:01:01.
+
+The counter resets at 10:01:00.
+
+Therefore, the user can send 10 requests in approximately 2 seconds.
+
+This is known as the Fixed Window Boundary Problem.
+
+## Advantages
+
+- Easy to implement.
+- Low memory consumption.
+- Fast processing.
+- Simple counter-based implementation.
+
+## Disadvantages
+
+- Can allow bursts around window boundaries.
+- Doesn't accurately represent a rolling time period.
+
+## Best Use Cases
+
+- Simple APIs.
+- Basic throttling.
+- APIs where occasional bursts are acceptable.
+
+---
+
+# 4. Sliding Window Log
+
+## What is Sliding Window Log?
+
+Sliding Window Log stores the timestamp of each request made by a user.
+
+Instead of resetting a counter at a fixed time, it checks requests made during the most recent time period.
+
+For example:
+
+- Limit: 5 requests.
+- Window: 60 seconds.
+
+The system checks how many requests were made during the last 60 seconds.
+
+## How does it work?
+
+1. Store the timestamp of every request.
+2. When a new request arrives, remove timestamps older than the allowed time window.
+3. Count the remaining timestamps.
+4. If the count is below the limit, allow the request.
+5. Store the new request timestamp.
+6. Otherwise, reject the request.
+
+## Example
+
+Limit: 5 requests per 60 seconds.
+
+| Timestamp | Status |
+|---|---|
+| 10:00:10 | Expired |
+| 10:00:20 | Valid |
+| 10:00:30 | Valid |
+| 10:00:40 | Valid |
+| 10:00:50 | Valid |
+
+At 10:01:00, the request at 10:00:10 is older than 60 seconds and is removed.
+
+The system now counts 4 valid requests.
+
+The next request is allowed.
+
+## Advantages
+
+- Very accurate.
+- Avoids Fixed Window boundary problems.
+- Tracks requests within the actual rolling window.
+
+## Disadvantages
+
+- Requires storing individual timestamps.
+- Can consume significant memory.
+- More expensive at high traffic volumes.
+
+## Best Use Cases
+
+- Systems requiring precise rate limiting.
+- Smaller or moderate-scale APIs where accuracy is more important than memory efficiency.
+
+---
+
+# 5. Sliding Window Counter
+
+## What is Sliding Window Counter?
+
+Sliding Window Counter combines the Fixed Window Counter with an estimation technique.
+
+It tracks:
+
+- The previous window's request count.
+- The current window's request count.
+
+It estimates how many requests occurred during the most recent rolling window.
+
+This helps reduce the boundary problem without storing every request timestamp.
+
+## How does it work?
+
+1. Store the previous window counter.
+2. Store the current window counter.
+3. Calculate how much time has elapsed in the current window.
+4. Estimate the contribution of the previous window.
+5. Add the current window count.
+6. Compare the estimated count with the limit.
+
+## Example
+
+Suppose:
+
+- Limit: 100 requests per minute.
+- Previous window: 80 requests.
+- Current window: 20 requests.
+- We are 25% into the current window.
+
+Approximately 75% of the previous window is considered relevant.
+
+### Calculation
+
+Previous window contribution:
+
+80 × 0.75 = 60
+
+Estimated total:
+
+60 + 20 = 80
+
+Estimated request count = 80.
+
+Since the limit is 100, the next request is allowed.
+
+## Formula
+
+Estimated requests:
+
+`Current Window Count + Previous Window Count × (1 - Elapsed Percentage)`
+
+## Advantages
+
+- More efficient than Sliding Window Log.
+- Requires less memory.
+- Reduces Fixed Window boundary issues.
+- Suitable for high-volume APIs.
+
+## Disadvantages
+
+- It's an estimation.
+- Requests are assumed to be distributed approximately evenly within the previous window.
+
+## Best Use Cases
+
+- High-traffic APIs.
+- General-purpose API rate limiting.
+- Systems where efficiency and reasonable accuracy are important.
+
+---
+
+# 6. Token Bucket
+
+## What is Token Bucket?
+
+Token Bucket is an algorithm that allows requests based on the availability of tokens.
+
+Imagine a bucket that contains tokens.
+
+Each API request consumes one token.
+
+Tokens are automatically added to the bucket over time.
+
+If tokens are available, the request is allowed.
+
+If the bucket is empty, the request is rejected.
+
+## How does it work?
+
+Suppose:
+
+- Bucket capacity: 5 tokens.
+- Refill rate: 1 token every 10 seconds.
+- Each request consumes 1 token.
+
+### Initial State
+
+The bucket contains 5 tokens.
+
+| Request | Tokens Before | Result | Tokens After |
+|---|---:|---|---:|
+| Request 1 | 5 | Allowed | 4 |
+| Request 2 | 4 | Allowed | 3 |
+| Request 3 | 3 | Allowed | 2 |
+| Request 4 | 2 | Allowed | 1 |
+| Request 5 | 1 | Allowed | 0 |
+| Request 6 | 0 | Rejected | 0 |
+
+## Token Refill
+
+Tokens refill over time.
+
+If 1 token is added every 10 seconds:
+
+- After 10 seconds: 1 token.
+- After 20 seconds: 2 tokens, if none were consumed.
+- After 30 seconds: 3 tokens, if none were consumed.
+
+The bucket cannot exceed its maximum capacity.
+
+## Why is Token Bucket useful?
+
+It allows controlled bursts.
+
+For example, when a user opens a dashboard, the frontend may send several requests simultaneously:
+
+- Fetch profile.
+- Fetch dashboard.
+- Fetch charts.
+- Fetch projects.
+- Fetch notifications.
+
+Token Bucket allows a limited burst of requests while controlling the long-term request rate.
+
+## Advantages
+
+- Allows controlled bursts.
+- Controls average request rate.
+- Efficient memory usage.
+- Flexible.
+- Widely applicable to API throttling.
+
+## Disadvantages
+
+- Requires tracking token state.
+- More complex than a simple counter.
+
+## Best Use Cases
+
+- API rate limiting.
+- Cloud APIs.
+- Application traffic management.
+- Systems where occasional bursts are acceptable.
+
+---
+
+# 7. Leaky Bucket
+
+## What is Leaky Bucket?
+
+Leaky Bucket controls the rate at which requests are processed.
+
+Imagine a bucket containing water.
+
+Water enters the bucket at different speeds.
+
+But water leaks out at a constant rate.
+
+In software:
+
+- Incoming requests represent water.
+- The queue represents the bucket.
+- Processing represents water leaking out.
+
+Requests are processed at a controlled rate.
+
+## How does it work?
+
+1. Requests arrive.
+2. Requests are added to a queue.
+3. Requests are processed at a fixed rate.
+4. If the queue is full, new requests may be rejected.
+5. The system maintains a steady processing rate.
+
+## Example
+
+Suppose:
+
+- 10 requests arrive simultaneously.
+- The system processes 1 request per second.
+- Queue capacity is 5 requests.
+
+The system processes requests steadily rather than allowing all requests to be processed simultaneously.
+
+| Time | Request |
+|---|---|
+| 1 second | Request 1 |
+| 2 seconds | Request 2 |
+| 3 seconds | Request 3 |
+| 4 seconds | Request 4 |
+| 5 seconds | Request 5 |
+
+Depending on the implementation, excess requests may be rejected or queued.
+
+## Advantages
+
+- Smooths traffic.
+- Prevents sudden processing spikes.
+- Maintains a steady processing rate.
+
+## Disadvantages
+
+- May introduce latency.
+- Requests may need to wait.
+- Requests may be dropped if the queue becomes full.
+
+## Best Use Cases
+
+- Traffic shaping.
+- Queue-based systems.
+- Systems requiring a steady processing rate.
+
+---
+
+# 8. Token Bucket vs Leaky Bucket
+
+| Feature | Token Bucket | Leaky Bucket |
+|---|---|---|
+| Main purpose | Controls average request rate while allowing bursts | Smooths incoming traffic |
+| Burst handling | Allows bursts up to bucket capacity | Typically queues and smooths bursts |
+| Processing | Requests may pass immediately if tokens exist | Requests are processed at a controlled rate |
+| Token mechanism | Uses tokens | Uses a request queue |
+| Full bucket | Extra tokens are discarded | Excess requests may be rejected |
+| Queue | Not necessarily required | Commonly uses a queue |
+| Flexibility | More flexible | More rigid processing rate |
+| Typical use | API rate limiting | Traffic smoothing and controlled processing |
+
+## Simple Difference
+
+Token Bucket:
+
+> You can send requests quickly if you have accumulated enough tokens.
+
+Leaky Bucket:
+
+> Requests are processed at a steady rate, regardless of how quickly they arrive.
+
+---
+
+# 9. Comparison of All Rate Limiting Algorithms
+
+| Algorithm | Storage | Accuracy | Burst Handling | Complexity |
+|---|---|---|---|---|
+| Fixed Window | 1 counter | Basic | Boundary bursts possible | Low |
+| Sliding Window Log | Request timestamps | High | Flexible | High |
+| Sliding Window Counter | 2 counters | Approximate | Better than Fixed Window | Medium |
+| Token Bucket | Tokens and timestamp | Approximate | Allows controlled bursts | Medium |
+| Leaky Bucket | Queue/state | Controlled flow | Smooths bursts | Medium |
+
+---
+
+# 10. Rate Limiting in a Distributed System
+
+## Why is Redis required?
+
+Imagine we have 3 NestJS backend servers.
+
+```text
+                Client
+                  |
+            Load Balancer
+             /    |    \
+            /     |     \
+         API 1   API 2   API 3
+```
+
+Suppose each server independently allows 100 requests per minute.
+
+If a user sends requests across all 3 servers:
+
+- API 1 allows 100 requests.
+- API 2 allows 100 requests.
+- API 3 allows 100 requests.
+
+The user may effectively make 300 requests.
+
+This happens because each server has its own counter.
+
+## Solution: Redis
+
+We use a shared Redis store.
+
+```text
+                 Client
+                   |
+             Load Balancer
+              /    |    \
+             /     |     \
+          API 1   API 2   API 3
+             \      |     /
+              \     |    /
+                Redis
+          Shared Rate Limit State
+```
+
+All backend servers use the same Redis counters or bucket state.
+
+If API 1 increments a user's counter, API 2 and API 3 can see the shared state.
+
+## Why Redis?
+
+- Fast in-memory storage.
+- Shared between multiple application instances.
+- Supports atomic operations.
+- Supports key expiration.
+- Suitable for counters and temporary state.
+
+---
+
+# 11. Rate Limiting in NestJS
+
+## Install the package
+
+```bash
+npm install @nestjs/throttler
+```
+
+## Configure the Throttler Module
+
+```typescript
+import { ThrottlerModule } from '@nestjs/throttler';
+
+@Module({
+  imports: [
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
+  ],
+})
+export class AppModule {}
+```
+
+This configuration defines a limit of 100 requests within a 60-second period.
+
+## Register the Global Guard
+
+```typescript
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard } from '@nestjs/throttler';
+
+@Module({
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
+})
+export class AppModule {}
+```
+
+The guard applies rate limiting to incoming requests.
+
+## Route-Specific Rate Limiting
+
+```typescript
+import { Throttle } from '@nestjs/throttler';
+
+@Throttle({
+  default: {
+    limit: 5,
+    ttl: 60000,
+  },
+})
+@Post('login')
+login() {
+  return 'Login';
+}
+```
+
+This configures a stricter limit for the login endpoint.
+
+Note: Configuration and method signatures can vary depending on the installed `@nestjs/throttler` version.
+
+---
+
+# 12. IP-Based vs User-Based Rate Limiting
+
+## IP-Based Rate Limiting
+
+Requests are tracked using the IP address.
+
+Example:
+
+```text
+192.168.1.10 → 100 requests/minute
+```
+
+If this IP exceeds the limit, additional requests are rejected.
+
+### Advantages
+
+- Useful for anonymous users.
+- Easy to implement.
+- Protects public APIs.
+
+### Disadvantages
+
+- Multiple users can share an IP.
+- Users may change IP addresses.
+- NAT and corporate networks can affect fairness.
+
+## User-Based Rate Limiting
+
+Requests are tracked using the authenticated user's ID.
+
+Example:
+
+```text
+User 101 → 100 requests/minute
+User 102 → 100 requests/minute
+User 103 → 100 requests/minute
+```
+
+### Advantages
+
+- Better for authenticated applications.
+- Limits are assigned individually.
+- More accurate user-level tracking.
+
+### Disadvantages
+
+- Requires authentication.
+- Anonymous requests still need protection.
+
+## Recommended Approach
+
+Use multiple dimensions when appropriate:
+
+- IP address for anonymous requests.
+- User ID for authenticated requests.
+- Account identifier for login protection.
+- API key for external integrations.
+
+---
+
+# 13. Real-World API Rate Limit Examples
+
+| Endpoint | Example Limit | Tracking |
+|---|---|---|
+| Login | 5 requests/minute | IP + account |
+| OTP | 3 requests/minute | Phone/email + IP |
+| Dashboard | 60 requests/minute | User ID |
+| Product API | 100 requests/minute | User ID |
+| File Upload | 10 requests/minute | User ID |
+| Public API | 50 requests/minute | IP/API Key |
+
+These are example policies, not universal limits.
+
+---
+
+# 14. Rate Limiting Architecture
+
+```text
+Client
+  |
+  v
+CDN / WAF
+  |
+  v
+Load Balancer
+  |
+  v
+NestJS API
+  |
+  v
+Authentication
+  |
+  v
+Rate Limiting Guard
+  |
+  v
+Redis
+  |
+  |---- Allowed ----> Controller
+  |                     |
+  |                     v
+  |                  Service
+  |                     |
+  |                     v
+  |                  Database
+  |
+  |---- Rejected ----> HTTP 429
+```
+
+---
+
+# 15. Interview Questions
+
+## Q1. What is rate limiting?
+
+Rate limiting controls how many requests a user, IP address, or client can make within a specified time period.
+
+It protects APIs from abuse and excessive traffic.
+
+---
+
+## Q2. Why do we need rate limiting?
+
+We need it to:
+
+- Prevent abuse.
+- Protect backend resources.
+- Prevent brute-force attacks.
+- Reduce excessive API requests.
+- Maintain fair usage.
+
+---
+
+## Q3. What is Fixed Window?
+
+Fixed Window divides time into fixed intervals and maintains a counter within each interval.
+
+The counter resets when the next window starts.
+
+---
+
+## Q4. What is the Fixed Window problem?
+
+It can allow bursts at the boundaries.
+
+For example, 5 requests at the end of one window and another 5 at the beginning of the next window.
+
+---
+
+## Q5. What is Sliding Window Log?
+
+It stores individual request timestamps and removes timestamps that fall outside the rolling window.
+
+It is accurate but memory-intensive.
+
+---
+
+## Q6. What is Sliding Window Counter?
+
+It combines counters from the previous and current windows and estimates the request count in a rolling window.
+
+It reduces memory usage compared to Sliding Window Log.
+
+---
+
+## Q7. What is Token Bucket?
+
+Token Bucket maintains tokens that refill over time.
+
+Each request consumes a token.
+
+Requests are allowed when tokens are available.
+
+It allows controlled bursts.
+
+---
+
+## Q8. What is Leaky Bucket?
+
+Leaky Bucket processes incoming requests at a controlled rate.
+
+It typically uses a queue to smooth traffic.
+
+---
+
+## Q9. Token Bucket vs Leaky Bucket?
+
+Token Bucket allows controlled bursts when tokens are available.
+
+Leaky Bucket smooths incoming traffic into a steady processing rate.
+
+---
+
+## Q10. Why use Redis for rate limiting?
+
+Redis provides shared, fast, in-memory storage.
+
+In a distributed application, multiple backend servers can use the same rate-limit state.
+
+---
+
+## Q11. Why is an in-memory counter insufficient in a distributed application?
+
+Each backend server maintains its own counter.
+
+A user can potentially exceed the intended limit by sending requests to different servers.
+
+A shared Redis store helps solve this problem.
+
+---
+
+## Q12. What is HTTP 429?
+
+HTTP 429 means:
+
+`Too Many Requests`
+
+It indicates that the client has exceeded the configured request limit.
+
+The server may also return a `Retry-After` header.
+
+---
+
+# 16. Interview Scenarios
+
+### Scenario 1
+
+You have 3 backend servers. Each server allows 100 requests per minute. A user makes requests across all 3 servers.
+
+What is the problem?
+
+**Answer:**
+
+Each server has an independent counter. The user could potentially make 300 requests.
+
+A shared Redis store can maintain a common counter.
+
+---
+
+### Scenario 2
+
+A user sends 5 requests at 10:00:59 and another 5 requests at 10:01:01.
+
+Which algorithm may allow this?
+
+**Answer:**
+
+Fixed Window Counter because the counter resets at the minute boundary.
+
+---
+
+### Scenario 3
+
+You need to track every request precisely within the last 60 seconds.
+
+Which algorithm would you use?
+
+**Answer:**
+
+Sliding Window Log because it stores individual timestamps.
+
+---
+
+### Scenario 4
+
+You need efficient rate limiting without storing every request timestamp.
+
+Which algorithm would you consider?
+
+**Answer:**
+
+Sliding Window Counter because it uses counters instead of individual timestamps.
+
+---
+
+### Scenario 5
+
+Your API should allow users to send a small burst of requests but still control their average rate.
+
+Which algorithm would you choose?
+
+**Answer:**
+
+Token Bucket because it allows bursts up to the bucket capacity while controlling the average rate through token replenishment.
+
+---
+
+### Scenario 6
+
+Your service must process requests at a steady rate and avoid sudden traffic spikes.
+
+Which algorithm would you choose?
+
+**Answer:**
+
+Leaky Bucket because it smooths incoming requests and processes them at a controlled rate.
+
+---
+
+# 17. Quick Revision
+
+| Algorithm | Remember |
+|---|---|
+| Fixed Window | Counter resets at fixed intervals |
+| Sliding Window Log | Stores request timestamps |
+| Sliding Window Counter | Uses two counters and estimation |
+| Token Bucket | Tokens refill; requests consume tokens |
+| Leaky Bucket | Requests are processed at a steady rate |
+| Redis | Shared rate-limit state |
+| HTTP 429 | Too Many Requests |
+
+---
+
+# 18. Interview Answer
+
+Rate limiting controls how many requests a user, IP address, or client can make within a specific time period.
+
+Different algorithms implement it differently. Fixed Window uses a counter that resets periodically, Sliding Window Log stores individual timestamps, Sliding Window Counter estimates requests using two windows, Token Bucket allows controlled bursts using refillable tokens, and Leaky Bucket smooths incoming requests into a steady processing rate.
+
+In a distributed application, I would use Redis as a shared store so all backend instances enforce the same rate limit.
+
+```
+
+If you'd like, next I can prepare a **System Design interview README covering CDN, Load Balancer, Caching, Redis, Rate Limiting, and API Gateway** as one connected topic.
+
+
