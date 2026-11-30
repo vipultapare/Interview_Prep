@@ -2145,3 +2145,1062 @@ If requests have significantly different processing times, Least Connections or 
 15. System Design: Notification System
 16. System Design: E-commerce Application
 
+
+# Rate Limiting – System Design & NestJS
+
+## 1. What is Rate Limiting?
+
+Rate limiting is a technique used to restrict how many requests a user, IP address, client or API key can make within a specified time period.
+
+For example:
+
+- Maximum 100 requests per minute.
+- Maximum 5 login attempts per minute.
+- Maximum 3 OTP requests per minute.
+
+If a client exceeds the configured limit, the application can reject further requests.
+
+## Example
+
+Suppose an API allows:
+
+```text
+100 requests per minute
+```
+
+| Request | Result |
+|---|---|
+| Request 1 | Allowed |
+| Request 50 | Allowed |
+| Request 99 | Allowed |
+| Request 100 | Allowed |
+| Request 101 | Rejected |
+
+When the request limit is exceeded, the server commonly returns:
+
+```http
+429 Too Many Requests
+```
+
+---
+
+# 2. Why Do We Need Rate Limiting?
+
+Without rate limiting, users or clients could continuously send requests to our application.
+
+This could cause:
+
+- Backend server overload
+- Database overload
+- API abuse
+- Password guessing
+- OTP abuse
+- Excessive resource consumption
+- Degraded performance for other users
+- Increased infrastructure costs
+
+## Example
+
+Suppose we have a login API:
+
+```http
+POST /api/auth/login
+```
+
+Without rate limiting:
+
+```text
+User
+  |
+  v
+Login API
+  |
+  v
+1000 Login Attempts
+```
+
+Someone could repeatedly try different passwords.
+
+With rate limiting:
+
+```text
+Login API
+
+Maximum 5 requests per minute
+
+Request 1 → Allowed
+Request 2 → Allowed
+Request 3 → Allowed
+Request 4 → Allowed
+Request 5 → Allowed
+Request 6 → Blocked
+```
+
+Rate limiting helps control abuse and resource consumption.
+
+It is not, by itself, a complete DDoS protection solution.
+
+---
+
+# 3. HTTP 429 – Too Many Requests
+
+When a client exceeds the rate limit, the API can return:
+
+```http
+HTTP/1.1 429 Too Many Requests
+```
+
+Example response:
+
+```json
+{
+  "statusCode": 429,
+  "message": "Too many requests. Please try again later."
+}
+```
+
+The server may also provide:
+
+```http
+Retry-After: 60
+```
+
+This indicates how long the client should wait before retrying, when the server provides this information.
+
+---
+
+# 4. Where Can Rate Limiting Be Applied?
+
+Rate limiting can be applied at different layers.
+
+```text
+                 Users
+                   |
+                   v
+                 CDN/WAF
+                   |
+                   v
+              API Gateway
+                   |
+                   v
+             Load Balancer
+                   |
+                   v
+             Backend Servers
+                   |
+                   v
+             Rate Limiting
+                   |
+                   v
+                Redis
+                   |
+                   v
+                APIs
+```
+
+## 1. CDN / WAF
+
+Can block excessive traffic before it reaches the application infrastructure.
+
+## 2. API Gateway
+
+Can apply centralized limits before forwarding requests to backend services.
+
+## 3. Backend Application
+
+Can apply specific limits to APIs, users, IP addresses, roles or API keys.
+
+## 4. Redis
+
+Can maintain shared counters across multiple backend instances.
+
+---
+
+# 5. IP-Based Rate Limiting
+
+IP-based rate limiting identifies requests using an IP address.
+
+Example:
+
+```text
+IP Address: 192.168.1.10
+
+Maximum Requests: 100
+Time Window: 1 Minute
+```
+
+The application tracks requests associated with that IP.
+
+## Example
+
+```text
+192.168.1.10 → 80 requests
+192.168.1.20 → 50 requests
+192.168.1.30 → 100 requests
+```
+
+If the first IP makes 101 requests within the configured window, the next request may be rejected.
+
+## Advantages
+
+- Useful for anonymous users.
+- Easy to implement.
+- Useful for public APIs.
+- Helps reduce certain types of automated abuse.
+
+## Disadvantages
+
+- Multiple users can share the same public IP.
+- Users behind corporate networks may share limits.
+- IP addresses can change.
+- Attackers can sometimes distribute traffic across IPs.
+
+---
+
+# 6. User-Based Rate Limiting
+
+User-based rate limiting identifies requests using an authenticated user's ID.
+
+Suppose:
+
+```text
+User ID: 101
+User ID: 102
+User ID: 103
+```
+
+We configure:
+
+```text
+Maximum: 100 requests
+Time Window: 1 Minute
+```
+
+Each user gets an individual rate-limit counter.
+
+| User | Requests | Status |
+|---|---:|---|
+| User 101 | 80 | Allowed |
+| User 102 | 35 | Allowed |
+| User 103 | 100 | Limit reached |
+
+User 103 may be blocked from making additional requests within the applicable window, while the other users have their own counters.
+
+## Why use User-Based Rate Limiting?
+
+- Each authenticated user gets an independent limit.
+- Users sharing an IP don't necessarily share the same counter.
+- Helps enforce account-based quotas.
+- Useful for dashboards, APIs and application features.
+
+---
+
+# 7. IP-Based vs User-Based Rate Limiting
+
+| IP-Based | User-Based |
+|---|---|
+| Identifies requests using an IP | Identifies requests using user ID |
+| Useful for anonymous requests | Useful for authenticated requests |
+| Users sharing an IP may share a counter | Each user can have a separate counter |
+| Can be affected by IP changes | User ID is generally stable |
+| Useful for public APIs | Useful for authenticated APIs |
+
+A production application may use both.
+
+---
+
+# 8. Rate Limiting in NestJS
+
+NestJS provides a package called:
+
+```text
+@nestjs/throttler
+```
+
+It helps implement rate limiting using guards.
+
+## Step 1: Install the Package
+
+```bash
+npm install @nestjs/throttler
+```
+
+## Step 2: Configure Rate Limiting
+
+In `app.module.ts`:
+
+```typescript
+import { Module } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
+
+@Module({
+  imports: [
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
+  ],
+})
+export class AppModule {}
+```
+
+## Configuration
+
+```typescript
+{
+  ttl: 60000,
+  limit: 100
+}
+```
+
+| Property | Meaning |
+|---|---|
+| `ttl` | Time window in milliseconds |
+| `limit` | Maximum requests in that window per throttling key |
+
+Here:
+
+```text
+TTL = 60000 milliseconds = 60 seconds
+
+Limit = 100 requests
+```
+
+The default throttling key is generally based on the request IP, unless customized.
+
+## Step 3: Register the Guard Globally
+
+In `app.module.ts`:
+
+```typescript
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import {
+  ThrottlerModule,
+  ThrottlerGuard,
+} from '@nestjs/throttler';
+
+@Module({
+  imports: [
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerGuard,
+    },
+  ],
+})
+export class AppModule {}
+```
+
+Now the configured throttling guard applies to the application by default.
+
+## How It Works
+
+```text
+User Request
+     |
+     v
+Throttler Guard
+     |
+     v
+Check Request Counter
+     |
+     +---- Within Limit ----> Controller
+     |
+     +---- Exceeded --------> HTTP 429
+```
+
+---
+
+# 9. Rate Limiting for Specific APIs
+
+Different APIs should have different limits.
+
+For example:
+
+| API | Limit | Window |
+|---|---:|---|
+| Login | 5 | 1 Minute |
+| Send OTP | 3 | 1 Minute |
+| Product API | 100 | 1 Minute |
+| Dashboard API | 60 | 1 Minute |
+| File Upload | 10 | 1 Minute |
+
+## Example: Login API
+
+```typescript
+import { Controller, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+
+@Controller('auth')
+export class AuthController {
+
+  @Throttle({
+    default: {
+      limit: 5,
+      ttl: 60000,
+    },
+  })
+  @Post('login')
+  login() {
+    return {
+      message: 'Login API',
+    };
+  }
+}
+```
+
+This login endpoint has a stricter policy than the global configuration.
+
+## Example: OTP API
+
+```typescript
+import { Controller, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+
+@Controller('auth')
+export class AuthController {
+
+  @Throttle({
+    default: {
+      limit: 3,
+      ttl: 60000,
+    },
+  })
+  @Post('send-otp')
+  sendOtp() {
+    return {
+      message: 'OTP sent',
+    };
+  }
+}
+```
+
+The endpoint is configured for up to 3 requests within the specified 60-second window per throttling key.
+
+For OTP APIs, consider additional restrictions based on phone number, account, email and IP.
+
+---
+
+# 10. How to Apply Rate Limiting to an Individual User?
+
+Suppose the application uses JWT authentication.
+
+## Step 1: User Logs In
+
+The backend generates a JWT token.
+
+Example JWT payload:
+
+```json
+{
+  "sub": "101",
+  "email": "user@example.com"
+}
+```
+
+Here:
+
+```text
+sub = User Identifier
+```
+
+## Step 2: User Sends an API Request
+
+```http
+GET /api/products
+
+Authorization: Bearer <JWT>
+```
+
+## Step 3: JWT Authentication Guard
+
+The authentication guard validates the JWT.
+
+After authentication, the request might contain:
+
+```typescript
+request.user = {
+  userId: 101,
+  email: 'user@example.com',
+};
+```
+
+## Step 4: Rate Limiting Guard
+
+The rate limiter uses the authenticated user's ID as the key.
+
+```text
+user-101
+```
+
+Instead of:
+
+```text
+192.168.1.10
+```
+
+## Architecture
+
+```text
+User
+ |
+ v
+JWT Authentication Guard
+ |
+ v
+Authenticated User ID
+ |
+ v
+Rate Limiting Guard
+ |
+ v
+Redis
+ |
+ v
+Check Counter
+ |
+ +---- Within Limit ----> Controller
+ |
+ +---- Exceeded --------> HTTP 429
+```
+
+---
+
+# 11. Custom User-Based Throttler Guard
+
+Create:
+
+```text
+user-throttler.guard.ts
+```
+
+Example:
+
+```typescript
+import { Injectable } from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
+
+@Injectable()
+export class UserThrottlerGuard extends ThrottlerGuard {
+  protected async getTracker(req: Record<string, any>): Promise<string> {
+    return req.user?.userId
+      ? `user-${req.user.userId}`
+      : req.ip;
+  }
+}
+```
+
+## How It Works
+
+```typescript
+return req.user?.userId
+  ? `user-${req.user.userId}`
+  : req.ip;
+```
+
+It means:
+
+1. If the authenticated user's ID is available, use the user ID.
+2. If the user ID is unavailable, use the IP address.
+
+Example keys:
+
+```text
+user-101
+user-102
+user-103
+192.168.1.10
+```
+
+Each key can have its own throttling counter.
+
+The exact method signature depends on the installed version of `@nestjs/throttler`.
+
+---
+
+# 12. Register the Custom Guard
+
+```typescript
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { UserThrottlerGuard } from './user-throttler.guard';
+
+@Module({
+  imports: [
+    ThrottlerModule.forRoot([
+      {
+        ttl: 60000,
+        limit: 100,
+      },
+    ]),
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: UserThrottlerGuard,
+    },
+  ],
+})
+export class AppModule {}
+```
+
+## Important
+
+Ensure authentication runs before the rate-limiting guard if the rate limiter depends on `request.user`.
+
+When using global guards, verify the execution order.
+
+The custom tracker example also needs to be compatible with the installed `@nestjs/throttler` version.
+
+---
+
+# 13. Rate Limiting in a Distributed Application
+
+Suppose the application has three backend instances.
+
+```text
+                  Load Balancer
+                       |
+          +------------+------------+
+          |            |            |
+          v            v            v
+      Backend 1     Backend 2     Backend 3
+```
+
+If each backend stores its rate-limit counter in local memory, each server has a separate counter.
+
+Example:
+
+| Backend | Requests for User 101 |
+|---|---:|
+| Backend 1 | 30 |
+| Backend 2 | 40 |
+| Backend 3 | 35 |
+
+The user actually made:
+
+```text
+30 + 40 + 35 = 105 requests
+```
+
+But no individual backend has seen more than 100.
+
+This means a local counter cannot enforce a shared limit across all instances reliably.
+
+## Solution: Redis
+
+Use a shared Redis store.
+
+```text
+                 Load Balancer
+                      |
+          +-----------+-----------+
+          |           |           |
+          v           v           v
+       Backend 1   Backend 2   Backend 3
+          |           |           |
+          +-----------+-----------+
+                      |
+                      v
+                  Shared Redis
+                      |
+                      v
+              Shared Rate Counters
+```
+
+All backend instances use the same counter.
+
+Example:
+
+```text
+User 101 → Redis Counter
+```
+
+Each backend updates and checks that shared counter.
+
+## Why Redis?
+
+- Shared storage across instances.
+- Fast counter operations.
+- Atomic operations.
+- TTL support.
+- Helps coordinate limits across backend instances.
+
+The Redis implementation must use appropriate atomic operations and expiration handling.
+
+---
+
+# 14. Rate Limiting Algorithms
+
+## 14.1 Fixed Window Counter
+
+The fixed window counter tracks requests during a fixed time interval.
+
+Example:
+
+```text
+Limit = 100 requests
+Window = 1 minute
+```
+
+```text
+10:00:00 → Counter starts
+10:00:30 → 50 requests
+10:00:59 → 100 requests
+10:01:00 → Counter resets
+```
+
+### Advantages
+
+- Simple.
+- Easy to implement.
+- Low complexity.
+
+### Disadvantages
+
+It can allow bursts around window boundaries.
+
+Example:
+
+```text
+10:00:59 → 100 requests
+10:01:00 → 100 requests
+```
+
+A user could send 200 requests within a very short period around the boundary.
+
+---
+
+## 14.2 Sliding Window
+
+A sliding window tracks requests over a rolling time interval.
+
+For example, at 10:00:30, the limiter considers the requests made during the previous 60 seconds.
+
+### Advantages
+
+- More precise over a rolling interval.
+- Reduces boundary bursts compared with fixed windows.
+
+### Disadvantages
+
+- Can require more storage or computation, depending on implementation.
+
+---
+
+## 14.3 Token Bucket
+
+Imagine a bucket containing tokens.
+
+```text
+Bucket Capacity = 10 Tokens
+Refill Rate = 5 Tokens per Second
+```
+
+Each request consumes one token.
+
+```text
+Request
+   |
+   v
+Token Available?
+   |
+   +---- Yes ----> Consume Token ----> Allow
+   |
+   +---- No -----> Reject
+```
+
+The bucket refills gradually.
+
+### Advantages
+
+- Allows controlled bursts.
+- Controls sustained traffic.
+- Flexible rate enforcement.
+
+---
+
+## 14.4 Leaky Bucket
+
+Imagine water entering a bucket and leaving through a small hole.
+
+Requests may arrive quickly, but processing or outgoing traffic is controlled at a steady rate.
+
+### Advantages
+
+- Smooths traffic.
+- Helps control processing rate.
+
+---
+
+# 15. Fixed Window vs Sliding Window vs Token Bucket
+
+| Algorithm | How It Works | Advantage |
+|---|---|---|
+| Fixed Window | Counts requests in fixed intervals | Simple |
+| Sliding Window | Counts requests over a rolling interval | More precise |
+| Token Bucket | Requests consume replenished tokens | Allows controlled bursts |
+| Leaky Bucket | Smooths outgoing request flow | Controls traffic rate |
+
+---
+
+# 16. Real-World Rate Limiting Strategy
+
+Suppose I am designing an application with NestJS.
+
+| Endpoint | Limit | Key |
+|---|---|---|
+| Login | 5/min | IP + account protections |
+| OTP | 3/min | Phone/email + IP |
+| Product API | 100/min | User ID |
+| Dashboard API | 60/min | User ID |
+| File Upload | 10/min | User ID |
+| Public API | 50/min | IP or API key |
+
+## Architecture
+
+```text
+                   CLIENT
+                     |
+                     v
+                   CDN/WAF
+                     |
+                     v
+               LOAD BALANCER
+                     |
+                     v
+                NESTJS API
+                     |
+                     v
+              AUTHENTICATION
+                     |
+                     v
+              RATE LIMIT GUARD
+                     |
+                     v
+                   REDIS
+                     |
+                     v
+                 CONTROLLER
+                     |
+                     v
+                  SERVICE
+                     |
+                     v
+                POSTGRESQL
+```
+
+## Implementation Approach
+
+1. Apply edge-level protection using CDN/WAF.
+2. Apply application-level rate limiting in NestJS.
+3. Use IP-based throttling for anonymous requests.
+4. Use authenticated user IDs for authenticated APIs.
+5. Apply stricter limits for login and OTP endpoints.
+6. Use Redis for shared counters across multiple instances.
+7. Return HTTP 429 when the limit is exceeded.
+8. Monitor blocked requests.
+9. Tune limits based on usage and business requirements.
+10. Configure trusted proxy handling correctly when behind a load balancer.
+
+---
+
+# 17. Scenario-Based Interview Questions
+
+## Q1. Your application is receiving thousands of requests from a single user. What would you do?
+
+I would implement rate limiting to restrict the number of requests that the user can make within a specified period.
+
+For authenticated users, I would use the user ID as the rate-limit key. For anonymous traffic, I would use IP-based throttling.
+
+For a distributed application, I would use Redis to maintain shared counters.
+
+---
+
+## Q2. Why can't we use in-memory counters in a multi-server application?
+
+Because each backend server maintains its own counter.
+
+Requests distributed across multiple servers may not be counted together.
+
+A shared store such as Redis allows all backend instances to use a common counter.
+
+---
+
+## Q3. How do you limit requests for a particular user?
+
+I would authenticate the user using JWT and extract the authenticated user ID.
+
+I would use the user ID as the throttling key.
+
+For example:
+
+```text
+user-101 → 100 requests/minute
+```
+
+The limiter would maintain an independent counter for that user.
+
+---
+
+## Q4. What happens when the rate limit is exceeded?
+
+The server rejects the request and returns HTTP 429 Too Many Requests.
+
+The response may include a Retry-After header.
+
+---
+
+## Q5. How would you protect a login API?
+
+I would apply a stricter rate limit to the login endpoint.
+
+I would consider multiple dimensions:
+
+- IP address
+- Account identifier
+- User identifier, when available
+- Other risk signals
+
+I would also implement authentication security measures such as account protection, monitoring and appropriate verification.
+
+---
+
+## Q6. How would you protect an OTP API?
+
+I would apply limits based on:
+
+- Phone number
+- Account
+- IP address
+- Other risk signals
+
+I would also ensure OTP generation, validation and expiry are handled securely.
+
+---
+
+## Q7. What is a cache stampede?
+
+A cache stampede occurs when many requests simultaneously try to regenerate data after a cached item expires.
+
+Rate limiting and caching solve different problems, but they can complement each other.
+
+Other cache-stampede prevention strategies include:
+
+- Request coalescing
+- Locking
+- TTL jitter
+- Cache prewarming
+- Stale-while-revalidate
+
+---
+
+## Q8. Does rate limiting prevent DDoS attacks?
+
+No.
+
+Rate limiting helps control traffic and abuse, but distributed attacks may require:
+
+- CDN
+- WAF
+- DDoS protection
+- Network-level filtering
+- Infrastructure protection
+
+---
+
+## Q9. What is the difference between rate limiting and throttling?
+
+In many API contexts, the terms are used interchangeably.
+
+Both generally refer to controlling the rate at which requests are accepted or processed.
+
+Some systems use throttling to refer to slowing down requests rather than rejecting them, but terminology varies.
+
+---
+
+## Q10. How would you apply different limits to different APIs?
+
+I would configure endpoint-specific limits.
+
+For example:
+
+```text
+Login       → 5 requests/minute
+OTP         → 3 requests/minute
+Products    → 100 requests/minute
+Dashboard   → 60 requests/minute
+```
+
+In NestJS, I can use `@nestjs/throttler` and route-level `@Throttle()` decorators.
+
+---
+
+# 18. Quick Revision
+
+| Concept | Meaning |
+|---|---|
+| Rate Limiting | Restricts requests within a defined period |
+| HTTP 429 | Too Many Requests |
+| IP-Based Limiting | Tracks requests using IP |
+| User-Based Limiting | Tracks requests using authenticated user ID |
+| Redis | Shared storage for distributed rate-limit counters |
+| Fixed Window | Counts requests within fixed intervals |
+| Sliding Window | Counts requests within a rolling interval |
+| Token Bucket | Allows requests using replenished tokens |
+| Leaky Bucket | Smooths traffic at a controlled rate |
+| CDN/WAF | Helps protect at the edge |
+| API Gateway | Centralized API traffic control |
+| Distributed Rate Limiting | Shared limits across multiple backend instances |
+
+---
+
+# 19. Interview One-Liners
+
+- Rate limiting restricts the number of requests a client can make within a specified period.
+- HTTP 429 indicates that the client has exceeded the allowed request rate.
+- IP-based rate limiting tracks requests using an IP address.
+- User-based rate limiting tracks requests using an authenticated user ID.
+- Redis can be used to maintain shared rate-limit counters across multiple backend instances.
+- Fixed Window is simple but can allow bursts around window boundaries.
+- Sliding Window provides rolling-window enforcement.
+- Token Bucket allows controlled bursts while limiting sustained traffic.
+- Rate limiting helps prevent abuse and excessive resource consumption.
+- Rate limiting alone is not sufficient to prevent DDoS attacks.
+- NestJS provides `@nestjs/throttler` for implementing throttling.
+- A distributed application needs shared state if a limit must be enforced across all backend instances.
+
+---
+
+# 20. What to Study Next?
+
+1. API Gateway
+2. CDN
+3. Load Balancer
+4. Caching
+5. Redis
+6. Consistent Hashing
+7. Database Replication
+8. Database Sharding
+9. Message Queues
+10. Kafka
+11. RabbitMQ
+12. CAP Theorem
+13. Eventual Consistency
+14. System Design: URL Shortener
+15. System Design: Chat Application
+16. System Design: Notification System
+17. System Design: E-commerce Application
+
+
