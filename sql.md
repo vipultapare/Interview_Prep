@@ -3190,5 +3190,502 @@ The most important principle:
 
 
 
+# SQL LAG() and LEAD() Window Functions
+
+## 1. What are LAG() and LEAD()?
+
+`LAG()` and `LEAD()` are SQL window functions that allow us to access values from previous or next rows without performing a self-join.
+
+- `LAG()` → Accesses a value from a previous row.
+- `LEAD()` → Accesses a value from a next row.
+
+These functions are useful when we want to compare the current row with another row.
+
+### Simple Example
+
+Suppose we have a monthly sales table:
+
+| month | sales |
+|---|---:|
+| January | 10000 |
+| February | 15000 |
+| March | 12000 |
+| April | 20000 |
+
+If we are looking at March:
+
+- `LAG()` gives us February's sales: 15000.
+- `LEAD()` gives us April's sales: 20000.
+
+---
+
+## 2. What is LAG()?
+
+`LAG()` allows us to access a value from a previous row in the result set.
+
+### Syntax
+
+```sql
+LAG(column_name, offset, default_value)
+OVER (
+    ORDER BY column_name
+)
+```
+
+### Parameters
+
+| Parameter | Meaning |
+|---|---|
+| column_name | Column whose previous value we want |
+| offset | How many rows backward to look |
+| default_value | Value returned if the previous row doesn't exist |
+| ORDER BY | Defines the row sequence |
+
+The offset and default value are optional.
+
+By default, the offset is 1.
+
+### Example
+
+```sql
+SELECT
+    month,
+    sales,
+    LAG(sales) OVER (ORDER BY month_number) AS previous_sales
+FROM monthly_sales;
+```
+
+### Output
+
+| month | sales | previous_sales |
+|---|---:|---:|
+| January | 10000 | NULL |
+| February | 15000 | 10000 |
+| March | 12000 | 15000 |
+| April | 20000 | 12000 |
+
+### Explanation
+
+- January has no previous row, so it returns NULL.
+- February looks at January.
+- March looks at February.
+- April looks at March.
+
+**LAG = Look backward.**
+
+---
+
+## 3. What is LEAD()?
+
+`LEAD()` allows us to access a value from a next row in the result set.
+
+### Syntax
+
+```sql
+LEAD(column_name, offset, default_value)
+OVER (
+    ORDER BY column_name
+)
+```
+
+### Example
+
+```sql
+SELECT
+    month,
+    sales,
+    LEAD(sales) OVER (ORDER BY month_number) AS next_sales
+FROM monthly_sales;
+```
+
+### Output
+
+| month | sales | next_sales |
+|---|---:|---:|
+| January | 10000 | 15000 |
+| February | 15000 | 12000 |
+| March | 12000 | 20000 |
+| April | 20000 | NULL |
+
+### Explanation
+
+- January looks at February.
+- February looks at March.
+- March looks at April.
+- April has no next row, so it returns NULL.
+
+**LEAD = Look forward.**
+
+---
+
+## 4. LAG() vs LEAD()
+
+| Feature | LAG() | LEAD() |
+|---|---|---|
+| Direction | Backward | Forward |
+| Accesses | Previous row | Next row |
+| Default offset | 1 | 1 |
+| Common use | Compare previous data | Access future/next data |
+| Example | Previous month sales | Next month sales |
+
+---
+
+## 5. Using LAG() and LEAD() Together
+
+```sql
+SELECT
+    month,
+    sales,
+    LAG(sales) OVER (ORDER BY month_number) AS previous_sales,
+    LEAD(sales) OVER (ORDER BY month_number) AS next_sales
+FROM monthly_sales;
+```
+
+### Output
+
+| month | sales | previous_sales | next_sales |
+|---|---:|---:|---:|
+| January | 10000 | NULL | 15000 |
+| February | 15000 | 10000 | 12000 |
+| March | 12000 | 15000 | 20000 |
+| April | 20000 | 12000 | NULL |
+
+This allows us to see the previous and next values alongside the current row.
+
+---
+
+## 6. Using Offset
+
+The offset specifies how many rows backward or forward we want to look.
+
+### LAG() with Offset 2
+
+```sql
+SELECT
+    month,
+    sales,
+    LAG(sales, 2) OVER (
+        ORDER BY month_number
+    ) AS sales_two_months_ago
+FROM monthly_sales;
+```
+
+### Output
+
+| month | sales | sales_two_months_ago |
+|---|---:|---:|
+| January | 10000 | NULL |
+| February | 15000 | NULL |
+| March | 12000 | 10000 |
+| April | 20000 | 15000 |
+
+Here, March looks at January because the offset is 2.
+
+### LEAD() with Offset 2
+
+```sql
+SELECT
+    month,
+    sales,
+    LEAD(sales, 2) OVER (
+        ORDER BY month_number
+    ) AS sales_after_two_rows
+FROM monthly_sales;
+```
+
+### Output
+
+| month | sales | sales_after_two_rows |
+|---|---:|---:|
+| January | 10000 | 12000 |
+| February | 15000 | 20000 |
+| March | 12000 | NULL |
+| April | 20000 | NULL |
+
+Here, January looks two rows forward and gets March's sales.
+
+---
+
+## 7. Using a Default Value
+
+By default, LAG() and LEAD() return NULL when the required row doesn't exist.
+
+We can provide a default value.
+
+### Example
+
+```sql
+SELECT
+    month,
+    sales,
+    LAG(sales, 1, 0) OVER (
+        ORDER BY month_number
+    ) AS previous_sales
+FROM monthly_sales;
+```
+
+### Output
+
+| month | sales | previous_sales |
+|---|---:|---:|
+| January | 10000 | 0 |
+| February | 15000 | 10000 |
+| March | 12000 | 15000 |
+| April | 20000 | 12000 |
+
+For January, instead of NULL, we get 0.
+
+---
+
+## 8. Using LAG() with PARTITION BY
+
+`PARTITION BY` divides the data into separate groups.
+
+LAG() then looks for the previous row within that group.
+
+### Employee Table
+
+| name | dept | salary |
+|---|---|---:|
+| Rahul | IT | 80000 |
+| Amit | IT | 60000 |
+| Priya | IT | 50000 |
+| Neha | HR | 70000 |
+| Raj | HR | 45000 |
+
+### Query
+
+```sql
+SELECT
+    name,
+    dept,
+    salary,
+    LAG(salary) OVER (
+        PARTITION BY dept
+        ORDER BY salary DESC
+    ) AS previous_salary
+FROM employees;
+```
+
+### Output
+
+| name | dept | salary | previous_salary |
+|---|---|---:|---:|
+| Rahul | IT | 80000 | NULL |
+| Amit | IT | 60000 | 80000 |
+| Priya | IT | 50000 | 60000 |
+| Neha | HR | 70000 | NULL |
+| Raj | HR | 45000 | 70000 |
+
+### Why use PARTITION BY?
+
+Without `PARTITION BY`, the function looks at previous or next rows across the entire ordered result set.
+
+With `PARTITION BY dept`, SQL separates employees into department groups.
+
+The function doesn't cross department boundaries when finding the previous row.
+
+---
+
+## 9. Real-World Use Cases
+
+| Scenario | Function |
+|---|---|
+| Compare this month's sales with last month's | LAG() |
+| Calculate month-over-month growth | LAG() |
+| Compare today's stock price with yesterday's | LAG() |
+| Find the next transaction of a customer | LEAD() |
+| Find the next login date | LEAD() |
+| Calculate time between user activities | LEAD() |
+| Compare employee salary changes | LAG() |
+| Find the next scheduled event | LEAD() |
+| Analyze customer purchase patterns | LAG() and LEAD() |
+| Identify gaps between records | LEAD() |
+
+---
+
+## 10. Interview Scenario - Month-over-Month Sales Difference
+
+### Requirement
+
+Calculate the difference between the current month's sales and the previous month's sales.
+
+### Table
+
+| month | sales |
+|---|---:|
+| January | 10000 |
+| February | 15000 |
+| March | 12000 |
+| April | 20000 |
+
+### Query
+
+```sql
+SELECT
+    month,
+    sales,
+    LAG(sales) OVER (
+        ORDER BY month_number
+    ) AS previous_sales,
+    sales - LAG(sales) OVER (
+        ORDER BY month_number
+    ) AS sales_difference
+FROM monthly_sales;
+```
+
+### Output
+
+| month | sales | previous_sales | sales_difference |
+|---|---:|---:|---:|
+| January | 10000 | NULL | NULL |
+| February | 15000 | 10000 | 5000 |
+| March | 12000 | 15000 | -3000 |
+| April | 20000 | 12000 | 8000 |
+
+### Explanation
+
+February:
+
+15000 - 10000 = 5000
+
+March:
+
+12000 - 15000 = -3000
+
+April:
+
+20000 - 12000 = 8000
+
+This tells us whether sales increased or decreased compared to the previous month.
+
+---
+
+## 11. Interview Scenario - Find the Next Transaction
+
+Suppose we have a customer transaction table.
+
+| customer_id | transaction_date | amount |
+|---|---|---:|
+| 101 | 2026-01-01 | 500 |
+| 101 | 2026-01-05 | 700 |
+| 101 | 2026-01-10 | 300 |
+| 102 | 2026-01-02 | 1000 |
+| 102 | 2026-01-08 | 400 |
+
+### Requirement
+
+Find the next transaction date for each customer.
+
+### Query
+
+```sql
+SELECT
+    customer_id,
+    transaction_date,
+    amount,
+    LEAD(transaction_date) OVER (
+        PARTITION BY customer_id
+        ORDER BY transaction_date
+    ) AS next_transaction_date
+FROM transactions;
+```
+
+### Output
+
+| customer_id | transaction_date | amount | next_transaction_date |
+|---|---|---:|---|
+| 101 | 2026-01-01 | 500 | 2026-01-05 |
+| 101 | 2026-01-05 | 700 | 2026-01-10 |
+| 101 | 2026-01-10 | 300 | NULL |
+| 102 | 2026-01-02 | 1000 | 2026-01-08 |
+| 102 | 2026-01-08 | 400 | NULL |
+
+### Explanation
+
+`PARTITION BY customer_id` ensures that we find the next transaction for the same customer only.
+
+---
+
+## 12. Difference Between LAG(), LEAD() and Self JOIN
+
+| LAG()/LEAD() | Self JOIN |
+|---|---|
+| Window functions | Joins a table with itself |
+| Easier for accessing previous/next rows | Requires join conditions |
+| Useful for sequential comparisons | Useful for matching rows using custom conditions |
+| Often simpler and more readable for row comparisons | Can be more complex |
+
+LAG() and LEAD() are generally convenient for sequential row comparisons.
+
+---
+
+## 13. Common Interview Questions
+
+### Q1. What is LAG()?
+
+LAG() is a SQL window function that retrieves a value from a previous row without requiring a self-join.
+
+### Q2. What is LEAD()?
+
+LEAD() retrieves a value from a following row without requiring a self-join.
+
+### Q3. What happens if the previous or next row doesn't exist?
+
+The function returns NULL by default. We can specify a default value.
+
+### Q4. What is the default offset?
+
+The default offset is 1.
+
+### Q5. Can we use PARTITION BY with LAG() and LEAD()?
+
+Yes. PARTITION BY divides rows into groups, and the functions operate within each group.
+
+### Q6. What is the difference between LAG() and LEAD()?
+
+LAG() accesses previous rows, whereas LEAD() accesses following rows.
+
+### Q7. Where are LAG() and LEAD() used?
+
+They are used for comparisons, trends, transaction analysis, time-series data, sales growth and sequential data analysis.
+
+---
+
+## 14. Quick Revision
+
+| Function | Purpose |
+|---|---|
+| LAG() | Get previous row value |
+| LEAD() | Get next row value |
+| PARTITION BY | Divide rows into groups |
+| ORDER BY | Define row sequence |
+| Offset | Specify how many rows to move |
+| Default Value | Value returned when the requested row doesn't exist |
+
+### Remember
+
+**LAG = Past**
+
+**LEAD = Future**
+
+**PARTITION BY = Separate Groups**
+
+**ORDER BY = Arrange Rows**
+
+---
+
+## 15. Interview Answer
+
+LAG() and LEAD() are SQL window functions that allow us to access values from previous or next rows without performing a self-join.
+
+LAG() retrieves a value from a previous row, while LEAD() retrieves a value from a following row.
+
+We can use PARTITION BY to divide the records into groups and ORDER BY to define the sequence of rows.
+
+For example, I can use LAG() to calculate month-over-month sales growth or LEAD() to find the next transaction date of a customer.
+
+
+
 
 
